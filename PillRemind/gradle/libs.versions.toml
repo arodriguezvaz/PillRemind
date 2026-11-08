@@ -22,6 +22,8 @@ mockk = "1.13.13"
 kotlinxCoroutinesTest = "1.8.1"
 robolectric = "4.13"
 androidxTestCore = "1.6.1"
+mlkitTextRecognition = "19.0.2"
+mlkitTextRecognitionBundled = "16.0.1"
 
 
 [libraries]
@@ -61,6 +63,10 @@ mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "kotlinxCoroutinesTest" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidxTestCore" }
+# OCR: "unbundled" usa Google Play Services (+1 MB de APK); "bundled" lleva el
+# modelo dentro (+43 MB de APK). Se compararon ambas en el benchmark de la fase 0.
+mlkit-text-recognition = { group = "com.google.android.gms", name = "play-services-mlkit-text-recognition", version.ref = "mlkitTextRecognition" }
+mlkit-text-recognition-bundled = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitTextRecognitionBundled" }
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

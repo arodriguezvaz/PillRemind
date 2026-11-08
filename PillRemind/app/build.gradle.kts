@@ -126,6 +126,9 @@ dependencies {
     ksp(libs.androidx.hilt.compiler)
     //COIL
     implementation(libs.coil.compose)
+    // OCR on-device para el benchmark de la fase 0. Solo en debug: la variante
+    // "unbundled" usa el modelo de Google Play Services y no infla el APK.
+    debugImplementation(libs.mlkit.text.recognition)
     //TESTING
 //TESTING
     testImplementation(libs.junit)
