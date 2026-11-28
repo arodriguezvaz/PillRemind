@@ -67,6 +67,7 @@
     <string name="nav_profile">Perfil</string>
     <string name="common_back">Volver</string>
     <string name="common_close">Cerrar</string>
+    <string name="common_required">campo obligatorio</string>
     <string name="brand_pill" translatable="false">PILL</string>
     <string name="brand_remind" translatable="false">REMIND</string>
     <string name="home_title_today">Hoy, %1$s</string>
@@ -160,7 +161,6 @@
     <string name="statistics_empty_no_medications">Todavía no hay medicamentos en este perfil.</string>
     <string name="statistics_empty_no_intakes">No hay tomas registradas en este periodo.</string>
     <string name="statistics_empty_no_intakes_medication">No hay tomas registradas de este medicamento en este periodo.</string>
-    <string name="statistics_footnote">Se calculan con las tomas que registras en la app.</string>
 
     <!-- Informe de adherencia en PDF -->
     <string name="statistics_pdf_title">Informe de adherencia</string>
@@ -322,13 +322,11 @@
     <string name="medication_empty_title">Aún no tienes medicamentos</string>
     <string name="medication_empty_body">Crea un medicamento o importa tu hoja de medicación del SERGAS en PDF para añadirlos todos de una vez.</string>
     <string name="medication_search_no_results">No hay resultados para «%1$s»</string>
-    <string name="save_missing_fields">Faltan: %1$s</string>
     <string name="medication_missing_schedule">pauta y al menos una hora</string>
     <string name="medication_dose_invalid">La dosis debe ser un número mayor que 0. Puedes usar coma o punto.</string>
     <string name="medication_date_range_invalid">La fecha de fin no puede ser anterior a la de inicio.</string>
     <string name="medication_invalid_data_title">Datos no válidos</string>
     <string name="medication_invalid_data_message">Revisa la dosis y las fechas: mientras no sean válidas, no se generarán tomas.</string>
-    <string name="profile_save_name_required">Escribe un nombre para guardar</string>
     <string name="medication_view_title">Ver medicamento</string>
     <string name="medication_edit_title">Editar medicamento</string>
     <string name="medication_data_section">Datos del medicamento</string>
@@ -446,8 +444,10 @@
     <string name="medication_import_help_sergas_mobil_description">App oficial del SERGAS</string>
     <string name="medication_import_help_open_error">No se pudo abrir el enlace.</string>
     <string name="medication_import_help_links_note">Los enlaces se abren fuera de la app; no se envían datos.</string>
-    <string name="medication_import_privacy_title">Se procesa en el dispositivo</string>
-    <string name="medication_import_privacy_text">El PDF no se guarda ni se envía a ningún servidor. Solo se usan los medicamentos que aceptes en la revisión.</string>
+    <string name="medication_import_privacy_row_title">¿Cómo procesamos tu PDF?</string>
+    <string name="medication_import_privacy_row_description">Leemos el PDF en tu móvil, sin enviarlo a ningún servidor</string>
+    <string name="medication_import_privacy_sheet_intro">Leemos el PDF directamente en tu móvil y extraemos los medicamentos. El archivo no se envía a ningún servidor ni se comparte con nadie.</string>
+    <string name="medication_import_privacy_sheet_storage">No guardamos el PDF: solo se usan los medicamentos que aceptes en la revisión. Puedes corregirlos antes de guardar y no hace falta conexión a internet.</string>
     <string name="medication_import_select_pdf">Seleccionar PDF</string>
     <string name="medication_import_reading">Leyendo el PDF…</string>
     <string name="medication_import_error_title">No se pudo importar</string>

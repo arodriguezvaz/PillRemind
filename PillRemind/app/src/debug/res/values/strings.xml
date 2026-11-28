@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Solo debug: diferencia la app de pruebas en el launcher. -->
+    <string name="app_name" translatable="false">PillRemind Dev</string>
+    <string name="debug_demo_label" translatable="false">Demo códigos</string>
+</resources>

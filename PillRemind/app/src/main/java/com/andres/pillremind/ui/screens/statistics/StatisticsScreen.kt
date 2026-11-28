@@ -123,9 +123,6 @@ private fun StatisticsContent(
                 item(key = "empty-medications") {
                     BlankCard(stringResource(R.string.statistics_empty_no_medications))
                 }
-                item(key = "footnote") {
-                    StatisticsFootnote()
-                }
             }
 
             uiState.report.summary.total == 0 -> {
@@ -139,9 +136,6 @@ private fun StatisticsContent(
                             }
                         )
                     )
-                }
-                item(key = "footnote") {
-                    StatisticsFootnote()
                 }
             }
 
@@ -199,10 +193,6 @@ private fun StatisticsContent(
                         MedicationStatisticsCard(statistics = medication)
                     }
                 }
-
-                item(key = "footnote") {
-                    StatisticsFootnote()
-                }
             }
         }
     }
@@ -217,19 +207,6 @@ private fun StatisticsSectionTitle(text: String) {
         text = text,
         style = MaterialTheme.typography.titleLarge,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = AppSpacing.sm)
-    )
-}
-
-/**
- * Nota al pie con el criterio de cálculo.
- */
-@Composable
-private fun StatisticsFootnote() {
-    Text(
-        text = stringResource(R.string.statistics_footnote),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = AppSpacing.sm)
     )
 }
