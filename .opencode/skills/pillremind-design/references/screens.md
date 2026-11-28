@@ -287,10 +287,12 @@ Column(fillMaxSize)
 
 ## Onboarding
 
-`OnboardingScreen.kt`
+`OnboardingRoute.kt`, `OnboardingScreen.kt` y `PermissionCard.kt`
 
 - `OnboardingRoute` obtiene el ViewModel; `OnboardingScreen` es stateless
   (`OnboardingUiState` + callbacks), lo que permite previsualizarla.
+- `PermissionCard.kt` contiene la tarjeta de permiso, el chip de estado y las
+  conversiones desde `NotificationStatus` y `ExactAlarmStatus`.
 - `Scaffold` propio, sin `MainTopBar` ni `MainBottomBar`.
 - Columna central con scroll, `horizontal = AppSpacing.md` y
   `vertical = AppSpacing.lg`, separada con `AppSpacing.lg`.
