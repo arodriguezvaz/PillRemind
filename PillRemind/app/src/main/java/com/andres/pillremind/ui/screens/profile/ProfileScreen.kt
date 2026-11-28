@@ -263,11 +263,6 @@ fun ProfileScreen(
                                 )
                             },
                             primaryEnabled = name.value.isNotBlank(),
-                            supportingText = if (name.value.isBlank()) {
-                                stringResource(R.string.profile_save_name_required)
-                            } else {
-                                null
-                            },
                         )
                     }
                 )
@@ -316,11 +311,6 @@ fun ProfileScreen(
                                 )
                             },
                             primaryEnabled = name.value.isNotBlank(),
-                            supportingText = if (name.value.isBlank()) {
-                                stringResource(R.string.profile_save_name_required)
-                            } else {
-                                null
-                            },
                         )
                     }
                 )
@@ -489,7 +479,10 @@ private fun ProfileForm(
         )
 
         AppFormSection(title = stringResource(R.string.profile_personal_data)) {
-            AppFormField(label = stringResource(R.string.nombre)) {
+            AppFormField(
+                label = stringResource(R.string.nombre),
+                required = true
+            ) {
                 AppTextField(
                     value = name,
                     onValueChange = onNameChange,
