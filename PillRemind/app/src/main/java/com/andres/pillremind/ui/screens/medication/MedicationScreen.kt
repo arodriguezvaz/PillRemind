@@ -260,24 +260,6 @@ fun MedicationScreen(
             scheduleForm.isValid() &&
             (isChronicTreatment.value || endDate.value != null)
 
-    val missingFields = mutableListOf<String>()
-    if (name.value.isBlank()) missingFields.add(stringResource(R.string.nombre))
-    if (dose.value.isBlank()) missingFields.add(stringResource(R.string.dosis))
-    if (unit.value.isBlank()) missingFields.add(stringResource(R.string.unidad))
-    if (startDate.value == null) missingFields.add(stringResource(R.string.fecha_inicio))
-    if (!isChronicTreatment.value && endDate.value == null) {
-        missingFields.add(stringResource(R.string.fecha_fin))
-    }
-    if (!scheduleForm.isValid()) {
-        missingFields.add(stringResource(R.string.medication_missing_schedule))
-    }
-
-    val missingFieldsMessage = if (!isFormValid && missingFields.isNotEmpty()) {
-        stringResource(R.string.save_missing_fields, missingFields.joinToString(", "))
-    } else {
-        null
-    }
-
     when (currentMode) {
         //---------CREATE---------
         MedicationMode.Create -> {
@@ -310,7 +292,10 @@ fun MedicationScreen(
                     title = stringResource(R.string.medication_data_section),
                     contentSpacing = 0.dp,
                 ) {
-                    AppFormField(label = stringResource(R.string.nombre)) {
+                    AppFormField(
+                        label = stringResource(R.string.nombre),
+                        required = true
+                    ) {
                         AppTextField(
                             value = name.value,
                             onValueChange = { name.value = it },
@@ -327,7 +312,8 @@ fun MedicationScreen(
                         first = { fieldModifier ->
                             AppFormField(
                                 label = stringResource(R.string.dosis),
-                                modifier = fieldModifier
+                                modifier = fieldModifier,
+                                required = true
                             ) {
                                 AppTextField(
                                     value = dose.value,
@@ -340,7 +326,8 @@ fun MedicationScreen(
                         second = { fieldModifier ->
                             AppFormField(
                                 label = stringResource(R.string.unidad),
-                                modifier = fieldModifier
+                                modifier = fieldModifier,
+                                required = true
                             ) {
                                 AppDropdownField(
                                     value = unit.value,
@@ -387,7 +374,8 @@ fun MedicationScreen(
                         first = { fieldModifier ->
                             AppFormField(
                                 label = stringResource(R.string.fecha_inicio),
-                                modifier = fieldModifier
+                                modifier = fieldModifier,
+                                required = true
                             ) {
                                 AppDatePickerField(
                                     value = startDate.value,
@@ -400,7 +388,8 @@ fun MedicationScreen(
                         second = { fieldModifier ->
                             AppFormField(
                                 label = stringResource(R.string.fecha_fin),
-                                modifier = fieldModifier
+                                modifier = fieldModifier,
+                                required = !isChronicTreatment.value
                             ) {
                                 AppDatePickerField(
                                     value = endDate.value,
@@ -455,7 +444,6 @@ fun MedicationScreen(
                         }
                     },
                     primaryEnabled = isFormValid,
-                    supportingText = missingFieldsMessage,
                 )
             }
 
@@ -507,7 +495,10 @@ fun MedicationScreen(
                     title = stringResource(R.string.medication_data_section),
                     contentSpacing = 0.dp,
                 ) {
-                    AppFormField(label = stringResource(R.string.nombre)) {
+                    AppFormField(
+                        label = stringResource(R.string.nombre),
+                        required = true
+                    ) {
                         AppTextField(
                             value = name.value,
                             onValueChange = { name.value = it },
@@ -524,7 +515,8 @@ fun MedicationScreen(
                         first = { fieldModifier ->
                             AppFormField(
                                 label = stringResource(R.string.dosis),
-                                modifier = fieldModifier
+                                modifier = fieldModifier,
+                                required = true
                             ) {
                                 AppTextField(
                                     value = dose.value,
@@ -537,7 +529,8 @@ fun MedicationScreen(
                         second = { fieldModifier ->
                             AppFormField(
                                 label = stringResource(R.string.unidad),
-                                modifier = fieldModifier
+                                modifier = fieldModifier,
+                                required = true
                             ) {
                                 AppDropdownField(
                                     value = unit.value,
@@ -584,7 +577,8 @@ fun MedicationScreen(
                         first = { fieldModifier ->
                             AppFormField(
                                 label = stringResource(R.string.fecha_inicio),
-                                modifier = fieldModifier
+                                modifier = fieldModifier,
+                                required = true
                             ) {
                                 AppDatePickerField(
                                     value = startDate.value,
@@ -597,7 +591,8 @@ fun MedicationScreen(
                         second = { fieldModifier ->
                             AppFormField(
                                 label = stringResource(R.string.fecha_fin),
-                                modifier = fieldModifier
+                                modifier = fieldModifier,
+                                required = !isChronicTreatment.value
                             ) {
                                 AppDatePickerField(
                                     value = endDate.value,
@@ -659,7 +654,6 @@ fun MedicationScreen(
                         }
                     },
                     primaryEnabled = isFormValid,
-                    supportingText = missingFieldsMessage,
                     secondaryIcon = ImageVector.vectorResource(R.drawable.ic_archive),
                     secondaryContentDescription = stringResource(R.string.medication_archive),
                     onSecondaryClick = { showArchiveDialog = true },

@@ -2,17 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application>
-        <!-- Pantalla de demostración de la fase 0. Solo existe en debug. -->
+        <!-- Pantalla de demostración de la fase 0. Solo existe en debug y se
+             abre desde el IDE o adb; no tiene icono en el launcher. -->
         <activity
             android:name=".debug.CodeScanDemoActivity"
             android:exported="true"
-            android:label="Demo códigos"
-            android:theme="@style/Theme.PillRemind">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:label="@string/debug_demo_label"
+            android:theme="@style/Theme.PillRemind" />
     </application>
 
 </manifest>

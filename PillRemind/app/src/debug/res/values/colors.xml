@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Solo debug: distingue la build de pruebas de la app real. -->
+    <color name="ic_launcher_background">#FF6F00</color>
+</resources>
