@@ -81,10 +81,12 @@ AppSearchField(value, onValueChange, placeholder, modifier)
 ### `AppFormField` (`AppFormField.kt`)
 
 ```kotlin
-AppFormField(label, modifier, labelColor, labelStyle, content)
+AppFormField(label, modifier, required = false, labelColor, labelStyle, content)
 ```
 
 - Etiqueta `labelLarge` en `onSurface` y 8dp (`AppSpacing.xs`) hasta el campo.
+- `required = true` añade un `*` en `error` y anuncia el campo como obligatorio
+  a accesibilidad; no cambia la validación del formulario.
 - `labelColor` y `labelStyle` son opcionales; no los cambies sin motivo.
 
 ### `AppFormSection` (`AppFormSection.kt`)
@@ -223,6 +225,7 @@ AppNoticeBlock(icon, title, text, modifier)
 
 - Bloque de aviso sin elevación: `secondaryContainer`/`onSecondaryContainer`,
   `shapes.medium` y padding 16dp; el icono va en `secondary`.
+- Icono y título van en una fila; el texto va debajo, alineado con el icono.
 - Uso previsto: información que debe destacar, como las alergias de un perfil.
 
 ### `AppScrollWithFooter` (`AppScrollWithFooter.kt`)

@@ -15,7 +15,7 @@ fuente de verdad: si un valor cambia, actualiza también esta tabla.
 | `secondary` | Naranja/amarillo de aviso: puntos, barras e iconos de pendiente. | Decoración o texto pequeño (2,8:1 sobre blanco en claro). |
 | `secondaryContainer` / `onSecondaryContainer` | Fondos de aviso: chip de pendiente en historial y onboarding, `AppNoticeBlock` y `ButtonVariant.Secondary` de `IntakeCard` para «Tomado». | Botón secundario genérico (usa `primaryContainer`). |
 | `tertiary` / `tertiaryContainer` | Verde de confirmación: estado «Tomada» y barras de tomadas. | Acciones principales y estados pendientes. |
-| `error` / `onError` | Acciones destructivas (`ButtonVariant.Danger`) y toma retrasada. | Texto de error sobre `surface` sin contraste. |
+| `error` / `onError` | Acciones destructivas (`ButtonVariant.Danger`), toma retrasada y asterisco de campo obligatorio. | Texto de error sobre `surface` sin contraste. |
 | `errorContainer` / `onErrorContainer` | Fondos de error puntuales. | Sustituir a `error` en botones. |
 | `surface` | Fondo de cards, campos, chips no seleccionados y filas de horas. | Fondo general de pantalla. |
 | `surfaceVariant` | Campos deshabilitados, fondo del selector de foto, placeholders de imagen y separadores suaves. | Fondo de cards. |

@@ -365,7 +365,8 @@ fun ScheduleEditor(
             SchedulePeriodicity.DAILY -> Unit
 
             SchedulePeriodicity.WEEKLY -> AppFormField(
-                label = stringResource(R.string.schedule_weekdays)
+                label = stringResource(R.string.schedule_weekdays),
+                required = true
             ) {
                 WeekDayChipGroup(
                     selectedDays = form.selectedDays,
@@ -494,7 +495,10 @@ fun ScheduleEditor(
             )
         }
 
-        AppFormField(label = stringResource(R.string.horario)) {
+        AppFormField(
+            label = stringResource(R.string.horario),
+            required = true
+        ) {
             TimeListEditor(
                 times = form.times,
                 enabled = enabled,
