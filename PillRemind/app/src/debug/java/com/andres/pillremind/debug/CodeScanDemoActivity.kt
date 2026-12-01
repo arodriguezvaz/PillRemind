@@ -8,6 +8,8 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.net.Uri
 import android.os.Bundle
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -441,7 +443,7 @@ private fun invert(source: Bitmap): Bitmap {
         )
     )
     val paint = Paint().apply { colorFilter = ColorMatrixColorFilter(matrix) }
-    val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    val result = createBitmap(source.width, source.height)
     Canvas(result).drawBitmap(source, 0f, 0f, paint)
     return result
 }
@@ -467,11 +469,9 @@ private fun decode(input: InputStream): Bitmap? {
     if (longest <= 2048) return bitmap
 
     val scale = 2048f / longest
-    val scaled = Bitmap.createScaledBitmap(
-        bitmap,
+    val scaled = bitmap.scale(
         (bitmap.width * scale).toInt().coerceAtLeast(1),
         (bitmap.height * scale).toInt().coerceAtLeast(1),
-        true
     )
     if (scaled !== bitmap) bitmap.recycle()
     return scaled
