@@ -39,20 +39,22 @@ class ScheduleRuleTest {
     @Test
     fun `monthly day ajusta al ultimo dia del mes`() {
         val rule = ScheduleRule.MonthlyDay(dayOfMonth = 31, clampToLastDay = true)
+        val start = LocalDate.of(2026, 1, 1)
 
-        assertTrue(rule.occursOn(LocalDate.of(2026, 1, 31), monday))
-        assertTrue(rule.occursOn(LocalDate.of(2026, 2, 28), monday))
-        assertTrue(rule.occursOn(LocalDate.of(2026, 4, 30), monday))
-        assertFalse(rule.occursOn(LocalDate.of(2026, 2, 27), monday))
+        assertTrue(rule.occursOn(LocalDate.of(2026, 1, 31), start))
+        assertTrue(rule.occursOn(LocalDate.of(2026, 2, 28), start))
+        assertTrue(rule.occursOn(LocalDate.of(2026, 4, 30), start))
+        assertFalse(rule.occursOn(LocalDate.of(2026, 2, 27), start))
     }
 
     @Test
     fun `monthly day sin ajuste omite los meses cortos`() {
         val rule = ScheduleRule.MonthlyDay(dayOfMonth = 31, clampToLastDay = false)
+        val start = LocalDate.of(2026, 1, 1)
 
-        assertTrue(rule.occursOn(LocalDate.of(2026, 1, 31), monday))
-        assertFalse(rule.occursOn(LocalDate.of(2026, 2, 28), monday))
-        assertFalse(rule.occursOn(LocalDate.of(2026, 4, 30), monday))
+        assertTrue(rule.occursOn(LocalDate.of(2026, 1, 31), start))
+        assertFalse(rule.occursOn(LocalDate.of(2026, 2, 28), start))
+        assertFalse(rule.occursOn(LocalDate.of(2026, 4, 30), start))
     }
 
     @Test
@@ -124,9 +126,10 @@ class ScheduleRuleTest {
     fun `monthly weekday ultimo tambien funciona si el mes acaba en ese dia`() {
         val rule = ScheduleRule.MonthlyWeekday(occurrence = -1, day = WeekDay.MONDAY)
         val lastMondayOfAugust = LocalDate.of(2026, 8, 31)
+        val start = LocalDate.of(2026, 1, 1)
 
-        assertTrue(rule.occursOn(lastMondayOfAugust, monday))
-        assertFalse(rule.occursOn(lastMondayOfAugust.minusWeeks(1), monday))
+        assertTrue(rule.occursOn(lastMondayOfAugust, start))
+        assertFalse(rule.occursOn(lastMondayOfAugust.minusWeeks(1), start))
     }
 
     @Test
@@ -179,6 +182,48 @@ class ScheduleRuleTest {
                 LocalDateTime.of(monday.plusDays(2), LocalTime.of(20, 0))
             ),
             result
+        )
+    }
+
+    @Test
+    fun `ninguna regla se aplica antes de la fecha de inicio`() {
+        val before = monday.minusDays(7)
+
+        assertFalse(ScheduleRule.Weekly(WeekDay.MONDAY).occursOn(before, monday))
+        assertFalse(ScheduleRule.EveryNDays(1).occursOn(before, monday))
+        assertFalse(ScheduleRule.MonthlyDay(before.dayOfMonth).occursOn(before, monday))
+        assertFalse(ScheduleRule.MonthlyWeekday(-1, WeekDay.MONDAY).occursOn(before, monday))
+        assertFalse(ScheduleRule.Cycle(5, 2).occursOn(before, monday))
+        assertFalse(ScheduleRule.Single.occursOn(before, monday))
+    }
+
+    @Test
+    fun `cycle acota onDays y offDays a 365 dias`() {
+        ScheduleRule.Cycle(onDays = 365, offDays = 365).requireValid()
+
+        assertThrows(IllegalArgumentException::class.java) {
+            ScheduleRule.Cycle(onDays = 366, offDays = 0).requireValid()
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ScheduleRule.Cycle(onDays = 1, offDays = 366).requireValid()
+        }
+    }
+
+    @Test
+    fun `nextOccurrences resuelve single sin recorrer dos anos`() {
+        val rules = listOf(ScheduleRule.Single)
+        val times = listOf(LocalTime.of(20, 0), LocalTime.of(8, 0))
+
+        assertEquals(
+            listOf(
+                LocalDateTime.of(monday, LocalTime.of(8, 0)),
+                LocalDateTime.of(monday, LocalTime.of(20, 0))
+            ),
+            rules.nextOccurrences(startDate = monday, times = times, from = monday.minusDays(1))
+        )
+        assertTrue(
+            rules.nextOccurrences(startDate = monday, times = times, from = monday.plusDays(1))
+                .isEmpty()
         )
     }
 }

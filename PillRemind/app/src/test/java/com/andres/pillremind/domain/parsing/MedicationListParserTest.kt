@@ -298,4 +298,96 @@ class MedicationListParserTest {
 
         assertTrue(medications.isEmpty())
     }
+
+    @Test
+    fun `acota intervalos de dias y horas fuera de rango con aviso`() {
+        val medications = MedicationListParser.parse(
+            """
+            Tratamentos de longa duración
+            MEDICAMENTO CERO 10MG
+            1 COMPRIMIDO CADA 0 DÍAS
+            MEDICAMENTO EXCESIVO 10MG
+            1 COMPRIMIDO CADA 400 DÍAS
+            MEDICAMENTO DESBORDADO 10MG
+            1 COMPRIMIDO CADA 999999999999 DÍAS
+            MEDICAMENTO HORAS EXCESIVAS 10MG
+            1 COMPRIMIDO CADA 9600 HORAS
+            MEDICAMENTO HORAS DESBORDADAS 10MG
+            1 COMPRIMIDO CADA 999999999999 HORAS
+            MEDICAMENTO ANUAL 10MG
+            1 COMPRIMIDO CADA 365 DÍAS
+            """.trimIndent()
+        )
+
+        assertEquals(6, medications.size)
+        medications.take(5).forEach { med ->
+            assertEquals(1, med.everyNDays)
+            assertTrue(MedicationImportWarning.INTERVAL_NOT_SUPPORTED in med.warnings)
+        }
+        val annual = medications[5]
+        assertEquals(365, annual.everyNDays)
+        assertFalse(MedicationImportWarning.INTERVAL_NOT_SUPPORTED in annual.warnings)
+    }
+
+    @Test
+    fun `maneja division por cero y redondea fracciones periodicas`() {
+        val medications = MedicationListParser.parse(
+            """
+            Tratamentos de longa duración
+            MEDICAMENTO CERO 10MG
+            1/0 COMPRIMIDO AO DÍA
+            MEDICAMENTO TERCIO 10MG
+            1/3 COMPRIMIDO AO DÍA
+            MEDICAMENTO DOS TERCIOS 10MG
+            2/3 COMPRIMIDO AO DÍA
+            """.trimIndent()
+        )
+
+        assertEquals(3, medications.size)
+        assertEquals("", medications[0].doseText)
+        assertTrue(MedicationImportWarning.NO_DOSE in medications[0].warnings)
+        assertEquals("0.33", medications[1].doseText)
+        assertEquals("0.67", medications[2].doseText)
+    }
+
+    @Test
+    fun `recorta formas farmaceuticas completas sin presentacion previa`() {
+        val medications = MedicationListParser.parse(
+            """
+            Tratamentos de longa duración
+            IBUPROFENO 600 MG COMPRIMIDOS RECUBIERTOS
+            1 COMPRIMIDO CADA 8 HORAS
+            OMEPRAZOL 20 MG CÁPSULAS
+            1 CÁPSULA AO DÍA
+            NASONEX 50 MCG PULVERIZACIÓN NASAL
+            1 PULVERIZACIÓN AO DÍA
+            """.trimIndent()
+        )
+
+        assertEquals(3, medications.size)
+        assertEquals("IBUPROFENO 600 MG", medications[0].name)
+        assertEquals("OMEPRAZOL 20 MG", medications[1].name)
+        assertEquals("NASONEX 50 MCG", medications[2].name)
+        assertEquals("puffs", medications[2].unit)
+    }
+
+    @Test
+    fun `reconoce pulsacion con tilde y pulverizaciones`() {
+        val medications = MedicationListParser.parse(
+            """
+            Tratamentos de longa duración
+            SPRAY UNO 50MCG
+            1 PULSACIÓN AO DÍA
+            SPRAY DOS 50MCG
+            2 PULSACIÓNS AO DÍA
+            SPRAY TRES 50MCG
+            2 PULVERIZACIONES CADA 12 HORAS
+            """.trimIndent()
+        )
+
+        assertEquals(3, medications.size)
+        assertEquals("pulsaciones", medications[0].unit)
+        assertEquals("pulsaciones", medications[1].unit)
+        assertEquals("puffs", medications[2].unit)
+    }
 }
