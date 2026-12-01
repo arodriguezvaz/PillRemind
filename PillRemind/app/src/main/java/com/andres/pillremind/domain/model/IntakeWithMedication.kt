@@ -49,7 +49,7 @@ fun IntakeWithMedication.visualState(
     now: LocalDateTime = LocalDateTime.now()
 ): IntakeVisualState {
     if (takenAt != null) return IntakeVisualState.TAKEN
-    return if (now > scheduledAt.plusMinutes(15))
+    return if (now > scheduledAt.plusMinutes(STATISTICS_MARGIN_MINUTES))
         IntakeVisualState.DELAYED
     else
         IntakeVisualState.PENDING
