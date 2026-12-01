@@ -79,6 +79,11 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+    kotlin {
+        compilerOptions {
+            freeCompilerArgs.add("-Xannotation-default-target=param-property")
+        }
+    }
     buildFeatures {
         compose = true
     }
@@ -89,7 +94,7 @@ android {
         // Los esquemas solo se incluyen en la variante debug, que es la que
         // usan los tests locales e instrumentados. Así MigrationTestHelper
         // puede leerlos sin enviarlos en el APK de release.
-        getByName("debug").assets.srcDir("$projectDir/schemas")
+        getByName("debug").assets.directories.add("$projectDir/schemas")
     }
 }
 
