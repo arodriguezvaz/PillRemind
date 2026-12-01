@@ -26,6 +26,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -109,7 +110,7 @@ fun ProfileScreen(
     onImportMedicationsClick: () -> Unit = {},
     onArchivedMedicationsClick: () -> Unit = {},
     onHistoryClick: () -> Unit = {},
-    onTopBarChange: (TopBarState) -> Unit = {},
+    onTopBarChange: (TopBarState?) -> Unit = {},
     profileViewModel: ProfileViewModel = hiltViewModel(),
     profileReportViewModel: ProfileReportViewModel = hiltViewModel()
 ) {
@@ -122,6 +123,8 @@ fun ProfileScreen(
     val healthCardNumber = rememberSaveable { mutableStateOf("") }
 
     val perfil by profileViewModel.profile.collectAsStateWithLifecycle()
+    val isSaving by profileViewModel.isSaving.collectAsStateWithLifecycle()
+    val errorMessageRes by profileViewModel.errorMessageRes.collectAsStateWithLifecycle()
     var selectedPhotoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var currentImagePath by rememberSaveable { mutableStateOf<String?>(null) }
     var newPhotoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
@@ -132,9 +135,10 @@ fun ProfileScreen(
     val reportPeriod by profileReportViewModel.period.collectAsStateWithLifecycle()
     val reportExportState by profileReportViewModel.exportState.collectAsStateWithLifecycle()
     val reportLabels = adherencePdfLabels()
-    val reportSnackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = remember { SnackbarHostState() }
     val reportSuccessMessage = stringResource(R.string.profile_report_export_success)
     val reportErrorMessage = stringResource(R.string.profile_report_export_error)
+    val profileErrorMessage = errorMessageRes?.let { stringResource(it) }
 
     val reportExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf")
@@ -144,15 +148,26 @@ fun ProfileScreen(
         }
     }
 
+    DisposableEffect(Unit) {
+        onDispose { onTopBarChange(null) }
+    }
+
+    LaunchedEffect(errorMessageRes, profileErrorMessage) {
+        if (errorMessageRes != null && profileErrorMessage != null) {
+            snackbarHostState.showSnackbar(profileErrorMessage)
+            profileViewModel.consumeError()
+        }
+    }
+
     LaunchedEffect(reportExportState) {
         when (reportExportState) {
             ProfileReportExportState.Exported -> {
-                reportSnackbarHostState.showSnackbar(reportSuccessMessage)
+                snackbarHostState.showSnackbar(reportSuccessMessage)
                 profileReportViewModel.consumeExportState()
             }
 
             ProfileReportExportState.Error -> {
-                reportSnackbarHostState.showSnackbar(reportErrorMessage)
+                snackbarHostState.showSnackbar(reportErrorMessage)
                 profileReportViewModel.consumeExportState()
             }
 
@@ -187,6 +202,21 @@ fun ProfileScreen(
     val backContentDescription = stringResource(R.string.common_back)
     val backIcon = ImageVector.vectorResource(R.drawable.ic_arrow_back)
 
+    fun resetFormFromProfile() {
+        perfil?.let {
+            name.value = it.name
+            selectedPhotoUri = it.urlImagen?.let { path -> Uri.fromFile(File(path)) }
+            currentImagePath = it.urlImagen
+            newPhotoUri = null
+            birthDate.value = it.birthDate
+            sex.value = it.sex
+            bloodType.value = it.bloodType
+            allergies.value = it.allergies.orEmpty()
+            medicalNotes.value = it.medicalNotes.orEmpty()
+            healthCardNumber.value = it.healthCardNumber.orEmpty()
+        }
+    }
+
     LaunchedEffect(currentMode, topBarTitle) {
         onTopBarChange(
             TopBarState(
@@ -195,7 +225,10 @@ fun ProfileScreen(
                     TopBarAction(
                         icon = backIcon,
                         contentDescription = backContentDescription,
-                        onClick = { currentMode = ProfileMode.View }
+                        onClick = {
+                            resetFormFromProfile()
+                            currentMode = ProfileMode.View
+                        }
                     )
                 } else {
                     null
@@ -205,6 +238,7 @@ fun ProfileScreen(
     }
 
     BackHandler(enabled = currentMode == ProfileMode.Edit) {
+        resetFormFromProfile()
         currentMode = ProfileMode.View
     }
 
@@ -212,7 +246,7 @@ fun ProfileScreen(
         if (!formInitialized && (perfil != null || profileMode == ProfileMode.Create)) {
             perfil?.let {
                 name.value = it.name
-                selectedPhotoUri = it.urlImagen?.let(Uri::parse)
+                selectedPhotoUri = it.urlImagen?.let { path -> Uri.fromFile(File(path)) }
                 currentImagePath = it.urlImagen
                 birthDate.value = it.birthDate
                 sex.value = it.sex
@@ -262,7 +296,8 @@ fun ProfileScreen(
                                     onSaved = onSaveClicked
                                 )
                             },
-                            primaryEnabled = name.value.isNotBlank(),
+                            primaryEnabled = name.value.isNotBlank() && !isSaving,
+                            primaryLoading = isSaving,
                         )
                     }
                 )
@@ -302,7 +337,7 @@ fun ProfileScreen(
                                     medicalNotes = medicalNotes.value,
                                     healthCardNumber = healthCardNumber.value,
                                     onSaved = { savedImagePath ->
-                                        selectedPhotoUri = savedImagePath?.let(Uri::parse)
+                                        selectedPhotoUri = savedImagePath?.let { Uri.fromFile(File(it)) }
                                         currentImagePath = savedImagePath
                                         newPhotoUri = null
                                         onSaveClicked()
@@ -310,7 +345,8 @@ fun ProfileScreen(
                                     }
                                 )
                             },
-                            primaryEnabled = name.value.isNotBlank(),
+                            primaryEnabled = name.value.isNotBlank() && !isSaving,
+                            primaryLoading = isSaving,
                         )
                     }
                 )
@@ -319,27 +355,31 @@ fun ProfileScreen(
             ProfileMode.View -> {
                 ProfileViewContent(
                     modifier = Modifier.fillMaxSize(),
-                    name = name.value,
-                    photoUri = selectedPhotoUri,
-                    birthDate = birthDate.value,
-                    sex = sex.value,
-                    bloodType = bloodType.value,
-                    allergies = allergies.value,
-                    medicalNotes = medicalNotes.value,
-                    healthCardNumber = healthCardNumber.value,
-                    onEditClick = { currentMode = ProfileMode.Edit },
+                    name = perfil?.name.orEmpty(),
+                    photoUri = perfil?.urlImagen?.let { Uri.fromFile(File(it)) },
+                    birthDate = perfil?.birthDate,
+                    sex = perfil?.sex,
+                    bloodType = perfil?.bloodType,
+                    allergies = perfil?.allergies.orEmpty(),
+                    medicalNotes = perfil?.medicalNotes.orEmpty(),
+                    healthCardNumber = perfil?.healthCardNumber.orEmpty(),
+                    onEditClick = {
+                        resetFormFromProfile()
+                        currentMode = ProfileMode.Edit
+                    },
                     onDeleteClick = { perfil?.let { showDeleteDialog = true } },
                     onStatisticsClick = onStatisticsClick,
                     onImportMedicationsClick = onImportMedicationsClick,
                     onArchivedMedicationsClick = onArchivedMedicationsClick,
                     onHistoryClick = onHistoryClick,
                     onExportReportClick = { showReportDialog = true },
+                    actionsEnabled = !isSaving,
                 )
             }
         }
 
         SnackbarHost(
-            hostState = reportSnackbarHostState,
+            hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
@@ -351,6 +391,7 @@ fun ProfileScreen(
             text = { Text(stringResource(R.string.profile_delete_message)) },
             confirmButton = {
                 TextButton(
+                    enabled = !isSaving,
                     onClick = {
                         showDeleteDialog = false
                         perfil?.let {
@@ -595,6 +636,7 @@ private fun ProfileViewContent(
     onArchivedMedicationsClick: () -> Unit,
     onHistoryClick: () -> Unit,
     onExportReportClick: () -> Unit,
+    actionsEnabled: Boolean = true,
 ) {
     val datePattern = stringResource(R.string.common_date_pattern)
     val dateFormatter = remember(datePattern) { DateTimeFormatter.ofPattern(datePattern) }
@@ -615,9 +657,11 @@ private fun ProfileViewContent(
             AppFormActions(
                 primaryText = stringResource(R.string.editar),
                 onPrimaryClick = onEditClick,
+                primaryEnabled = actionsEnabled,
                 secondaryIcon = ImageVector.vectorResource(R.drawable.ic_delete),
                 secondaryContentDescription = stringResource(R.string.eliminar),
                 secondaryContentColor = MaterialTheme.colorScheme.error,
+                secondaryEnabled = actionsEnabled,
                 onSecondaryClick = onDeleteClick,
             )
         },

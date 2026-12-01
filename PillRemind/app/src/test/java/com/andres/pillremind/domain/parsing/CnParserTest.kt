@@ -1,5 +1,6 @@
 package com.andres.pillremind.domain.parsing
 
+import com.andres.pillremind.domain.code.MedicineCodeParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -62,5 +63,27 @@ class CnParserTest {
         assertEquals("663526", CnParser.normalize("6635261"))
         assertNull(CnParser.normalize("123"))
         assertNull(CnParser.normalize("abcdef"))
+    }
+
+    @Test
+    fun `no extrae un numero mas largo tras la etiqueta CN`() {
+        assertTrue(
+            CnParser.extractCandidates("CN 8470007223214").isEmpty()
+        )
+    }
+
+    @Test
+    fun `prioriza el CN con punto y letra OCR frente a otros seis digitos`() {
+        assertEquals(
+            listOf("663526"),
+            CnParser.extractCandidates("123456 663526.1o")
+        )
+    }
+
+    @Test
+    fun `ntin sin ai01 exige que todos los caracteres sean digitos`() {
+        assertEquals("720932", MedicineCodeParser.fromGs1("08470007209324"))
+        assertNull(MedicineCodeParser.fromGs1("0847000ABCDEF0"))
+        assertNull(MedicineCodeParser.fromGs1("0847000720932X"))
     }
 }

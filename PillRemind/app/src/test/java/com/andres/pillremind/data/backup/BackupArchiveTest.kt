@@ -93,4 +93,21 @@ class BackupArchiveTest {
         assertEquals("images/img_0001.png", paths[first.absolutePath])
         assertEquals("images/img_0002.jpg", paths[second.absolutePath])
     }
+
+    @Test
+    fun `rechaza un zip que supera el limite de entradas`() {
+        val output = ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip ->
+            repeat(BackupArchive.MAX_ZIP_ENTRIES + 1) { index ->
+                zip.putNextEntry(ZipEntry("dir_$index/"))
+                zip.closeEntry()
+            }
+        }
+
+        val exception = assertThrows(BackupException::class.java) {
+            BackupArchive.read(ByteArrayInputStream(output.toByteArray()))
+        }
+
+        assertEquals(BackupError.TOO_LARGE, exception.error)
+    }
 }

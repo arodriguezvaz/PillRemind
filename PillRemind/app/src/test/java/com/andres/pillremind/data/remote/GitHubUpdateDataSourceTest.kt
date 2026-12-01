@@ -76,6 +76,62 @@ class GitHubUpdateDataSourceTest {
     }
 
     @Test
+    fun `rechaza una URL con parametros de consulta`() {
+        val json = validJson.replace(
+            "PillRemind-1.2.0.apk",
+            "PillRemind-1.2.0.apk?redirect=evil"
+        )
+
+        assertThrows(UpdateFormatException::class.java) {
+            parse(json)
+        }
+    }
+
+    @Test
+    fun `rechaza una URL con fragmento`() {
+        val json = validJson.replace(
+            "/releases/tag/v1.2.0",
+            "/releases/tag/v1.2.0#seccion"
+        )
+
+        assertThrows(UpdateFormatException::class.java) {
+            parse(json)
+        }
+    }
+
+    @Test
+    fun `rechaza una URL con credenciales`() {
+        val json = validJson.replace(
+            "https://github.com/arodriguezvaz/PillRemind/releases/tag/v1.2.0",
+            "https://user@github.com/arodriguezvaz/PillRemind/releases/tag/v1.2.0"
+        )
+
+        assertThrows(UpdateFormatException::class.java) {
+            parse(json)
+        }
+    }
+
+    @Test
+    fun `rechaza una URL con recorrido de directorios o codificacion de ruta`() {
+        val traversal = validJson.replace(
+            "/arodriguezvaz/PillRemind/releases/download/v1.2.0/PillRemind-1.2.0.apk",
+            "/arodriguezvaz/PillRemind/releases/download/../../otro/repo/releases/download/v1.2.0/evil.apk"
+        )
+        val encodedDot = validJson.replace(
+            "/arodriguezvaz/PillRemind/releases/tag/v1.2.0",
+            "/arodriguezvaz/PillRemind/releases/tag/%2e%2e"
+        )
+        val encodedSlash = validJson.replace(
+            "/arodriguezvaz/PillRemind/releases/tag/v1.2.0",
+            "/arodriguezvaz/PillRemind/releases/tag/v1.2.0%2Fextra"
+        )
+
+        assertThrows(UpdateFormatException::class.java) { parse(traversal) }
+        assertThrows(UpdateFormatException::class.java) { parse(encodedDot) }
+        assertThrows(UpdateFormatException::class.java) { parse(encodedSlash) }
+    }
+
+    @Test
     fun `rechaza un minimo mayor que la version publicada`() {
         val json = validJson.replace("\"minimumVersionCode\": 30", "\"minimumVersionCode\": 50")
 

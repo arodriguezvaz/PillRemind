@@ -1,13 +1,13 @@
 package com.andres.pillremind.ui.screens.medication
 
-import android.content.Context
 import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.andres.pillremind.R
 import com.andres.pillremind.data.local.session.SessionManager
-import com.andres.pillremind.data.utils.copyImageToInternalStorage
+import com.andres.pillremind.data.utils.ImageStore
 import com.andres.pillremind.domain.model.Medication
 import com.andres.pillremind.domain.model.Schedule
 import com.andres.pillremind.domain.model.ScheduleRule
@@ -18,20 +18,19 @@ import com.andres.pillremind.domain.repository.ScheduleRepository
 import com.andres.pillremind.notifications.IntakeNotifications
 import com.andres.pillremind.notifications.ReminderScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.io.File
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
 
 /**
  * ViewModel para la pantalla de medicación.
@@ -46,6 +45,7 @@ import java.time.LocalTime
  * @param intakeRepository Repositorio de tomas, usado para localizar sus notificaciones.
  * @param intakeNotifications Cancela las notificaciones de las tomas afectadas.
  * @param sessionManager Gestor de sesión que expone el perfil activo.
+ * @param imageStore Almacén de imágenes locales fuera del hilo principal.
  */
 @HiltViewModel
 class MedicationViewModel @Inject constructor(
@@ -56,15 +56,30 @@ class MedicationViewModel @Inject constructor(
     private val intakeRepository: IntakeRepository,
     private val intakeNotifications: IntakeNotifications,
     sessionManager: SessionManager,
-    @ApplicationContext private val context: Context
+    private val imageStore: ImageStore,
 ) : ViewModel() {
-    //Recupera el profileId del sessionManager
+    // Recupera el profileId del sessionManager
     val profileId = sessionManager.activeProfileId
 
-    //Recupera el id del medicamento
+    // Recupera el id del medicamento
     val medicationId = savedStateHandle.get<Int>("medicationId")
 
-    //Si el id no es null recupera la información del medicamento
+    private val _isSaving = MutableStateFlow(false)
+
+    /** Indica si hay una operación de guardado o borrado en curso. */
+    val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
+
+    private val _errorMessageRes = MutableStateFlow<Int?>(null)
+
+    /** Recurso de error pendiente de mostrar en la interfaz. */
+    val errorMessageRes: StateFlow<Int?> = _errorMessageRes.asStateFlow()
+
+    /** Marca el error actual como mostrado. */
+    fun consumeError() {
+        _errorMessageRes.value = null
+    }
+
+    // Si el id no es null recupera la información del medicamento
     val medication: StateFlow<Medication?> = medicationId?.let { id ->
         medicationRepository.getMedicationById(id)
     }?.stateIn(
@@ -116,18 +131,22 @@ class MedicationViewModel @Inject constructor(
         isChronic: Boolean,
         onSaved: () -> Unit = {}
     ) {
-
         val trimmedName = nombre.trim()
         val normalizedUnit = unit.trim()
 
-        viewModelScope.launch {
-            val profileId = profileId.firstOrNull() ?: return@launch
+        launchSaving {
+            val activeProfileId = profileId.firstOrNull()
+            if (activeProfileId == null) {
+                _errorMessageRes.value = R.string.medication_error_save
+                return@launchSaving
+            }
+
             val imagePath = photoUri?.let {
-                copyImageToInternalStorage(context, it)
+                imageStore.copyToInternalStorage(it, prefix = "medication")
             }
             val medication = Medication(
                 name = trimmedName,
-                profileId = profileId,
+                profileId = activeProfileId,
                 imageUrl = imagePath,
                 dose = dose,
                 unit = normalizedUnit,
@@ -137,15 +156,19 @@ class MedicationViewModel @Inject constructor(
             )
             val newSchedules = buildSchedules(scheduleRules, times, medicationId = 0)
 
-            val saved = runCatching {
+            val saved = runSafe {
                 medicationRepository.insertMedicationWithSchedules(medication, newSchedules)
             }.onFailure {
                 Log.e("PillDebug", "No se pudo guardar el medicamento", it)
             }.isSuccess
 
-            if (!saved) return@launch
+            if (!saved) {
+                imageStore.delete(imagePath)
+                _errorMessageRes.value = R.string.medication_error_save
+                return@launchSaving
+            }
 
-            runCatching { reminderScheduler.generateWindow() }
+            runSafe { reminderScheduler.generateWindow() }
                 .onFailure {
                     Log.e("PillDebug", "No se pudieron generar las tomas al crear", it)
                 }
@@ -158,7 +181,8 @@ class MedicationViewModel @Inject constructor(
      *
      * Primero se guardan los IDs de las tomas futuras para poder cancelar sus
      * alarmas. Después se actualiza la base de datos en una transacción y, solo
-     * si el commit va bien, se cancelan las alarmas antiguas y se regeneran.
+     * si el commit va bien, se elimina la imagen sustituida, se cancelan las
+     * alarmas antiguas y se regeneran.
      *
      * @param onSaved Callback ejecutado cuando la actualización y la generación
      *   de tomas ya han terminado; recibe la ruta de la imagen resultante.
@@ -178,27 +202,40 @@ class MedicationViewModel @Inject constructor(
     ) {
         val trimmedName = name.trim()
         val normalizedUnit = unit.trim()
-        viewModelScope.launch {
-            val id = medicationId ?: return@launch
-            val currentMedication = medicationRepository.getMedicationByIdOnce(id) ?: return@launch
+
+        launchSaving {
+            val id = medicationId ?: return@launchSaving
+            val currentMedication = runSafe {
+                medicationRepository.getMedicationByIdOnce(id)
+            }.getOrElse {
+                Log.e("PillDebug", "No se pudo leer el medicamento $id", it)
+                _errorMessageRes.value = R.string.medication_error_save
+                return@launchSaving
+            } ?: return@launchSaving
+
             val previousImagePath = currentImagePath ?: currentMedication.imageUrl
-            val imagePath = if (newPhotoUri != null) {
-                // Copia primero la nueva imagen: si falla, se conserva la anterior.
-                val copiedPath = copyImageToInternalStorage(context, newPhotoUri)
-                if (copiedPath != null) {
-                    previousImagePath?.let { File(it).delete() }
-                    copiedPath
-                } else {
-                    previousImagePath
-                }
-            } else {
-                previousImagePath
+            val copiedNewPath = newPhotoUri?.let {
+                imageStore.copyToInternalStorage(it, prefix = "medication")
             }
+            val imagePath = copiedNewPath ?: previousImagePath
+
             val now = LocalDateTime.now()
-            val futureIntakeIds = intakeRepository
-                .getFutureIntakesByMedicationId(id, now)
-                .map { it.id }
-            val intakeIds = intakeRepository.getIntakeIdsByMedicationId(id)
+            val futureIntakeIds = runSafe {
+                intakeRepository.getFutureIntakesByMedicationId(id, now).map { it.id }
+            }.getOrElse {
+                Log.e("PillDebug", "No se pudieron leer las tomas futuras", it)
+                imageStore.delete(copiedNewPath)
+                _errorMessageRes.value = R.string.medication_error_save
+                return@launchSaving
+            }
+            val intakeIds = runSafe {
+                intakeRepository.getIntakeIdsByMedicationId(id)
+            }.getOrElse {
+                Log.e("PillDebug", "No se pudieron leer las tomas del medicamento", it)
+                imageStore.delete(copiedNewPath)
+                _errorMessageRes.value = R.string.medication_error_save
+                return@launchSaving
+            }
 
             val updatedMedication = currentMedication.copy(
                 name = trimmedName,
@@ -212,7 +249,7 @@ class MedicationViewModel @Inject constructor(
             )
             val newSchedules = buildSchedules(scheduleRules, times, medicationId = id)
 
-            val saved = runCatching {
+            val saved = runSafe {
                 medicationRepository.updateMedicationWithSchedules(
                     medication = updatedMedication,
                     schedules = newSchedules,
@@ -222,11 +259,18 @@ class MedicationViewModel @Inject constructor(
                 Log.e("PillDebug", "No se pudo actualizar el medicamento", it)
             }.isSuccess
 
-            if (!saved) return@launch
+            if (!saved) {
+                imageStore.delete(copiedNewPath)
+                _errorMessageRes.value = R.string.medication_error_save
+                return@launchSaving
+            }
 
+            if (copiedNewPath != null && previousImagePath != copiedNewPath) {
+                imageStore.delete(previousImagePath)
+            }
             reminderScheduler.cancelAlarms(futureIntakeIds)
             cancelNotifications(intakeIds)
-            runCatching { reminderScheduler.generateWindow() }
+            runSafe { reminderScheduler.generateWindow() }
                 .onFailure {
                     Log.e("PillDebug", "No se pudieron regenerar las tomas al editar", it)
                 }
@@ -244,14 +288,24 @@ class MedicationViewModel @Inject constructor(
      * @param onArchived Callback ejecutado cuando el archivado se completa.
      */
     fun archiveMedication(medication: Medication, onArchived: () -> Unit = {}) {
-        viewModelScope.launch {
+        launchSaving {
             val now = LocalDateTime.now()
-            val futureIntakeIds = intakeRepository
-                .getFutureIntakesByMedicationId(medication.id, now)
-                .map { it.id }
-            val intakeIds = intakeRepository.getIntakeIdsByMedicationId(medication.id)
+            val futureIntakeIds = runSafe {
+                intakeRepository.getFutureIntakesByMedicationId(medication.id, now).map { it.id }
+            }.getOrElse {
+                Log.e("PillDebug", "No se pudieron leer las tomas futuras al archivar", it)
+                _errorMessageRes.value = R.string.medication_error_archive
+                return@launchSaving
+            }
+            val intakeIds = runSafe {
+                intakeRepository.getIntakeIdsByMedicationId(medication.id)
+            }.getOrElse {
+                Log.e("PillDebug", "No se pudieron leer las tomas al archivar", it)
+                _errorMessageRes.value = R.string.medication_error_archive
+                return@launchSaving
+            }
 
-            val archived = runCatching {
+            val archived = runSafe {
                 medicationRepository.softDeleteMedication(
                     medicationId = medication.id,
                     deletedAt = now,
@@ -261,7 +315,10 @@ class MedicationViewModel @Inject constructor(
                 Log.e("PillDebug", "No se pudo archivar el medicamento", it)
             }.isSuccess
 
-            if (!archived) return@launch
+            if (!archived) {
+                _errorMessageRes.value = R.string.medication_error_archive
+                return@launchSaving
+            }
 
             reminderScheduler.cancelAlarms(futureIntakeIds)
             cancelNotifications(intakeIds)
@@ -279,8 +336,8 @@ class MedicationViewModel @Inject constructor(
      * @param onRestored Callback ejecutado cuando el medicamento vuelve a estar activo.
      */
     fun restoreMedication(medication: Medication, onRestored: () -> Unit = {}) {
-        viewModelScope.launch {
-            val restored = runCatching {
+        launchSaving {
+            val restored = runSafe {
                 medicationRepository.unarchiveMedication(
                     medicationId = medication.id,
                     updatedAt = LocalDateTime.now()
@@ -289,9 +346,12 @@ class MedicationViewModel @Inject constructor(
                 Log.e("PillDebug", "No se pudo desarchivar el medicamento", it)
             }.isSuccess
 
-            if (!restored) return@launch
+            if (!restored) {
+                _errorMessageRes.value = R.string.medication_error_restore
+                return@launchSaving
+            }
 
-            runCatching { reminderScheduler.generateWindow() }
+            runSafe { reminderScheduler.generateWindow() }
                 .onFailure {
                     Log.e("PillDebug", "No se pudieron regenerar las tomas al desarchivar", it)
                 }
@@ -310,27 +370,35 @@ class MedicationViewModel @Inject constructor(
      * @param onDeleted Callback ejecutado cuando el borrado se completa.
      */
     fun deleteMedicationPermanently(medication: Medication, onDeleted: () -> Unit = {}) {
-        viewModelScope.launch {
+        launchSaving {
             val now = LocalDateTime.now()
-            val futureIntakeIds = intakeRepository
-                .getFutureIntakesByMedicationId(medication.id, now)
-                .map { it.id }
-            val intakeIds = intakeRepository.getIntakeIdsByMedicationId(medication.id)
+            val futureIntakeIds = runSafe {
+                intakeRepository.getFutureIntakesByMedicationId(medication.id, now).map { it.id }
+            }.getOrElse {
+                Log.e("PillDebug", "No se pudieron leer las tomas futuras al eliminar", it)
+                _errorMessageRes.value = R.string.medication_error_delete
+                return@launchSaving
+            }
+            val intakeIds = runSafe {
+                intakeRepository.getIntakeIdsByMedicationId(medication.id)
+            }.getOrElse {
+                Log.e("PillDebug", "No se pudieron leer las tomas al eliminar", it)
+                _errorMessageRes.value = R.string.medication_error_delete
+                return@launchSaving
+            }
 
-            val deleted = runCatching {
+            val deleted = runSafe {
                 medicationRepository.deleteMedication(medication)
             }.onFailure {
                 Log.e("PillDebug", "No se pudo eliminar el medicamento", it)
             }.isSuccess
 
-            if (!deleted) return@launch
-
-            medication.imageUrl?.let { imagePath ->
-                runCatching { File(imagePath).delete() }
-                    .onFailure {
-                        Log.w("PillDebug", "No se pudo borrar la imagen del medicamento", it)
-                    }
+            if (!deleted) {
+                _errorMessageRes.value = R.string.medication_error_delete
+                return@launchSaving
             }
+
+            imageStore.delete(medication.imageUrl)
             reminderScheduler.cancelAlarms(futureIntakeIds)
             cancelNotifications(intakeIds)
             onDeleted()
@@ -344,13 +412,31 @@ class MedicationViewModel @Inject constructor(
      * falla, el medicamento ya se ha guardado y la UI debe continuar.
      */
     private suspend fun cancelNotifications(intakeIds: List<Int>) {
-        runCatching { intakeNotifications.cancelAll(intakeIds) }
+        runSafe { intakeNotifications.cancelAll(intakeIds) }
             .onFailure { error ->
-                // La cancelación del ViewModel no debe tratarse como un fallo recuperable.
-                if (error is CancellationException) throw error
                 Log.w("PillDebug", "No se pudieron cancelar las notificaciones", error)
             }
     }
+
+    private inline fun launchSaving(crossinline block: suspend () -> Unit) {
+        if (!_isSaving.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            try {
+                block()
+            } finally {
+                _isSaving.value = false
+            }
+        }
+    }
+
+    private suspend inline fun <T> runSafe(block: suspend () -> T): Result<T> =
+        try {
+            Result.success(block())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
 
     private fun buildSchedules(
         scheduleRules: List<ScheduleRule>,

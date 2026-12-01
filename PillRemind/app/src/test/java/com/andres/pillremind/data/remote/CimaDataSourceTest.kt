@@ -1,9 +1,12 @@
 package com.andres.pillremind.data.remote
 
+import java.io.ByteArrayInputStream
+import java.io.InputStream
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -73,5 +76,36 @@ class CimaDataSourceTest {
     @Test
     fun `un medicamento sin nombre devuelve null`() {
         assertNull(dataSource.parse("""{"dosis":"20 mg"}""", "720932"))
+    }
+
+    @Test
+    fun `readBoundedUtf8 devuelve el texto si no supera el limite`() {
+        val text = "ácido acetilsalicílico"
+        val stream = ByteArrayInputStream(text.toByteArray(Charsets.UTF_8))
+
+        assertEquals(text, readBoundedUtf8(stream, text.length))
+    }
+
+    @Test
+    fun `readBoundedUtf8 aborta en cuanto supera el limite`() {
+        var bytesServed = 0
+        val infiniteStream = object : InputStream() {
+            override fun read(): Int {
+                bytesServed++
+                return 'a'.code
+            }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                val chunk = minOf(len, 1024)
+                b.fill('a'.code.toByte(), off, off + chunk)
+                bytesServed += chunk
+                return chunk
+            }
+        }
+
+        val result = readBoundedUtf8(infiniteStream, maxChars = 100)
+
+        assertNull(result)
+        assertTrue("Debe abortar sin leer sin límite (leídos=$bytesServed)", bytesServed <= 8 * 1024)
     }
 }

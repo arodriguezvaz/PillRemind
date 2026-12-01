@@ -1,6 +1,5 @@
 package com.andres.pillremind.ui.screens.main
 
-import android.annotation.SuppressLint
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -31,7 +30,6 @@ import com.andres.pillremind.ui.screens.home.homeTopBarTitle
  * @param navController Controlador de navegación interno de la barra inferior.
  * @param rootNavController Controlador de navegación raíz usado por el grafo principal.
  */
-@SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
 @Composable
 fun MainScreen(
     navController: NavHostController = rememberNavController(),
@@ -107,7 +105,11 @@ fun MainScreen(
         floatingActionButton = {
             if (showFab) {
                 AppFab(
-                    onClick = { navController.navigate(MedicationScreens.MedicationCreateScreen.route) },
+                    onClick = {
+                        navController.navigate(MedicationScreens.MedicationCreateScreen.route) {
+                            launchSingleTop = true
+                        }
+                    },
                 ) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_add),
@@ -122,7 +124,13 @@ fun MainScreen(
             navController = navController,
             rootNavController = rootNavController,
             paddingValues = paddingValues,
-            onTopBarChange = { route, state -> topBarStates[route] = state }
+            onTopBarChange = { route, state ->
+                if (state == null) {
+                    topBarStates.remove(route)
+                } else {
+                    topBarStates[route] = state
+                }
+            }
         )
     }
 }

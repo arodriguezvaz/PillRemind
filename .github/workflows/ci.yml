@@ -1,0 +1,41 @@
+name: CI
+
+# Ejecuta los tests unitarios y Android Lint en cada push o pull request a master.
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Tests unitarios y Lint
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: PillRemind
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Ejecutar tests unitarios
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Ejecutar Android Lint
+        run: ./gradlew --no-daemon lintDebug

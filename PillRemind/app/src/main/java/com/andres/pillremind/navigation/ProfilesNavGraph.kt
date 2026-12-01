@@ -42,17 +42,24 @@ fun NavGraphBuilder.profileSelectionGraph(
             val sessionViewModel: SessionViewModel = hiltViewModel()
             ProfilesScreen(
                 onAddClicked = {
-                    navController.navigate(ProfilesScreen.ProfileCreateScreen.route)
+                    navController.navigate(ProfilesScreen.ProfileCreateScreen.route) {
+                        launchSingleTop = true
+                    }
                 },
 
                 onProfileSelected = { perfil ->
-                    //Gurdar el id del perfil activo y navegar al grafo main
-                    sessionViewModel.setActiveProfile(perfil.id)
-                    navController.navigate(Graph.MAIN)
+                    // Guardar el id del perfil activo antes de navegar al grafo main.
+                    sessionViewModel.setActiveProfile(perfil.id) {
+                        navController.navigate(Graph.MAIN) {
+                            launchSingleTop = true
+                        }
+                    }
                 },
                 navController = navController,
                 onSettingClicked = {
-                    navController.navigate(ProfilesScreen.SettingsScreen.route)
+                    navController.navigate(ProfilesScreen.SettingsScreen.route) {
+                        launchSingleTop = true
+                    }
                 },
                 topLevelRoutes = setOf(ProfilesScreen.ProfileSelectionScreen.route)
             )
@@ -83,7 +90,9 @@ fun NavGraphBuilder.profileSelectionGraph(
                             launchSingleTop = true
                         }
                     },
-                    onTopBarChange = { topBarState = it }
+                    onTopBarChange = { state ->
+                        if (state != null) topBarState = state
+                    }
                 )
             }
         }

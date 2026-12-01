@@ -4,6 +4,7 @@ import com.andres.pillremind.domain.model.ImportedMedication
 import com.andres.pillremind.domain.model.MedicationImportWarning
 import java.time.LocalTime
 import java.util.Locale
+import kotlin.math.round
 
 /**
  * Interpreta el texto de una hoja de medicación activa.
@@ -44,10 +45,12 @@ object MedicationListParser {
     )
 
     private val form = Regex(
-        "(?iu)\\b(SUSP|SUSPENSI[ÓO]N|POLVO|COMPRIMID|C[ÁA]PSUL|CAPSUL|" +
-            "SOLUCI[ÓO]N|JARABE|PULVERIZ|INHALACI[ÓO]N|RECUBIERT|EFG|" +
-            "GRANULADO|CREMA|GEL|POMADA|COLIRIO)\\b"
+        "(?iu)\\b(?:COMPRIMID|C[ÁA]PSUL|CAPSUL|PULVERIZ|RECUBIERT|" +
+            "(?:SUSP|SUSPENSI[ÓO]N|POLVO|SOLUCI[ÓO]N|JARABE|INHALACI[ÓO]N|EFG|" +
+            "GRANULADO|CREMA|GEL|POMADA|COLIRIO)\\b)"
     )
+
+    private val spaces = Regex("\\s+")
 
     private val strength = Regex(
         "(?iu)\\d+(?:[.,]\\d+)?(?:\\s*/\\s*\\d+(?:[.,]\\d+)?)*\\s*" +
@@ -139,8 +142,10 @@ object MedicationListParser {
 
         val doseText = normalizeDose(match.groupValues[1])
         val rawUnit = match.groupValues[2]
-        val hours = match.groupValues[3].toIntOrNull()
-        val days = match.groupValues[5].toIntOrNull()
+        val rawHours = match.groupValues[3]
+        val rawDays = match.groupValues[5]
+        val hours = rawHours.toIntOrNull()
+        val days = rawDays.toIntOrNull()
 
         val warnings = mutableListOf<MedicationImportWarning>()
         val unit = unitFor(rawUnit) ?: run {
@@ -151,29 +156,42 @@ object MedicationListParser {
         val times: List<LocalTime>
         val everyNDays: Int
         when {
-            days != null -> {
-                times = listOf(ImportedMedication.DEFAULT_TIME)
-                everyNDays = days.coerceAtLeast(1)
+            rawDays.isNotEmpty() -> {
+                if (days != null && days in MIN_INTERVAL_DAYS..MAX_INTERVAL_DAYS) {
+                    times = listOf(ImportedMedication.DEFAULT_TIME)
+                    everyNDays = days
+                } else {
+                    warnings += MedicationImportWarning.INTERVAL_NOT_SUPPORTED
+                    times = listOf(ImportedMedication.DEFAULT_TIME)
+                    everyNDays = 1
+                }
             }
 
-            hours == null -> {
-                // «AO DÍA» / «AL DÍA» sin intervalo explícito.
-                times = listOf(ImportedMedication.DEFAULT_TIME)
-                everyNDays = 1
-            }
+            rawHours.isNotEmpty() -> {
+                when {
+                    hours != null && hours in setOf(6, 8, 12, 24) -> {
+                        times = timesForHours(hours)
+                        everyNDays = 1
+                    }
 
-            hours in setOf(6, 8, 12, 24) -> {
-                times = timesForHours(hours)
-                everyNDays = 1
-            }
+                    hours != null &&
+                        hours > 24 &&
+                        hours % 24 == 0 &&
+                        (hours / 24) in MIN_INTERVAL_DAYS..MAX_INTERVAL_DAYS -> {
+                        times = listOf(ImportedMedication.DEFAULT_TIME)
+                        everyNDays = hours / 24
+                    }
 
-            hours > 24 && hours % 24 == 0 -> {
-                times = listOf(ImportedMedication.DEFAULT_TIME)
-                everyNDays = hours / 24
+                    else -> {
+                        warnings += MedicationImportWarning.INTERVAL_NOT_SUPPORTED
+                        times = listOf(ImportedMedication.DEFAULT_TIME)
+                        everyNDays = 1
+                    }
+                }
             }
 
             else -> {
-                warnings += MedicationImportWarning.INTERVAL_NOT_SUPPORTED
+                // «AO DÍA» / «AL DÍA» sin intervalo explícito.
                 times = listOf(ImportedMedication.DEFAULT_TIME)
                 everyNDays = 1
             }
@@ -200,8 +218,18 @@ object MedicationListParser {
             val parts = compact.split('/')
             val numerator = parts.getOrNull(0)?.replace(',', '.')?.toDoubleOrNull()
             val denominator = parts.getOrNull(1)?.replace(',', '.')?.toDoubleOrNull()
-            if (numerator != null && denominator != null && denominator != 0.0) {
-                return (numerator / denominator).toString()
+            if (numerator == null || denominator == null || denominator == 0.0) {
+                return ""
+            }
+            val value = numerator / denominator
+            if (!value.isFinite() || value <= 0.0) return ""
+            val rounded = round(value * 100.0) / 100.0
+            return if (rounded % 1.0 == 0.0) {
+                rounded.toLong().toString()
+            } else {
+                String.format(Locale.ROOT, "%.2f", rounded)
+                    .trimEnd('0')
+                    .trimEnd('.')
             }
         }
         return raw.replace(',', '.').trim()
@@ -238,7 +266,8 @@ object MedicationListParser {
     private fun unitFor(raw: String): String? {
         val value = raw.uppercase(Locale.ROOT)
         return when {
-            value.startsWith("PULSACION") -> "pulsaciones"
+            value.startsWith("PULSACION") || value.startsWith("PULSACIÓN") -> "pulsaciones"
+            value.startsWith("PULVERIZ") || value.startsWith("PUFF") -> "puffs"
             value.startsWith("DOSIS") -> "dosis"
             value.startsWith("COMPRIMID") -> "comprimidos"
             value.startsWith("CÁPSUL") || value.startsWith("CAPSUL") -> "cápsulas"
@@ -251,7 +280,6 @@ object MedicationListParser {
             value.startsWith("SUPOSITOR") -> "supositorios"
             value.startsWith("APLICACI") -> "aplicaciones"
             value.startsWith("SPRAY") -> "sprays"
-            value.startsWith("PUFF") -> "puffs"
             value.startsWith("UNIDAD") -> "dosis"
             value == "ML" -> "ml"
             else -> null
@@ -262,7 +290,7 @@ object MedicationListParser {
      * El nombre comercial, sin presentación ni forma farmacéutica.
      */
     private fun shortName(line: String): String {
-        val cleaned = line.replace(Regex("\\s+"), " ").trim()
+        val cleaned = line.replace(spaces, " ").trim()
         val presentationStart = presentation.find(cleaned)?.range?.first
         val formStart = form.find(cleaned)?.range?.first
         val cut = listOfNotNull(presentationStart, formStart).minOrNull()
@@ -334,4 +362,6 @@ object MedicationListParser {
     )
 
     private const val MAX_PENDING_LINES = 4
+    private const val MIN_INTERVAL_DAYS = 1
+    private const val MAX_INTERVAL_DAYS = 365
 }

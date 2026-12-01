@@ -3,6 +3,7 @@ package com.andres.pillremind.ui.screens.medication
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -18,11 +20,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -133,15 +137,30 @@ fun MedicationScreen(
     onDeletedPermanentlyClicked: () -> Unit = {},
     onStatisticsClick: () -> Unit = {},
     onHistoryClick: () -> Unit = {},
-    onTopBarChange: (TopBarState) -> Unit = {},
+    onTopBarChange: (TopBarState?) -> Unit = {},
     medicationViewModel: MedicationViewModel = hiltViewModel(),
     medicationScanViewModel: MedicationScanViewModel = hiltViewModel()
 ) {
-    val medication by medicationViewModel.medication.collectAsState()
-    val medicationSchedules by medicationViewModel.schedules.collectAsState()
+    val medication by medicationViewModel.medication.collectAsStateWithLifecycle()
+    val medicationSchedules by medicationViewModel.schedules.collectAsStateWithLifecycle()
     val nextIntake by medicationViewModel.nextIntake.collectAsStateWithLifecycle()
+    val isSaving by medicationViewModel.isSaving.collectAsStateWithLifecycle()
+    val errorMessageRes by medicationViewModel.errorMessageRes.collectAsStateWithLifecycle()
     val scanState by medicationScanViewModel.state.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val errorMessage = errorMessageRes?.let { stringResource(it) }
     var showScanFlow by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(errorMessageRes, errorMessage) {
+        if (errorMessageRes != null && errorMessage != null) {
+            snackbarHostState.showSnackbar(errorMessage)
+            medicationViewModel.consumeError()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { onTopBarChange(null) }
+    }
 
     val unitOptions = stringArrayResource(R.array.medication_units).toList()
 
@@ -162,6 +181,23 @@ fun MedicationScreen(
     var scheduleInitialized by rememberSaveable { mutableStateOf(false) }
     var formInitialized by rememberSaveable { mutableStateOf(false) }
 
+    fun resetFormFromEntity() {
+        medication?.let {
+            name.value = it.name
+            selectedPhotoUri = it.imageUrl?.let { path -> Uri.fromFile(File(path)) }
+            currentImagePath = it.imageUrl
+            newPhotoUri = null
+            dose.value = it.dose.toString()
+            unit.value = it.unit
+            startDate.value = it.startDate
+            endDate.value = it.endDate
+            isChronicTreatment.value = it.isChronic
+        }
+        if (medicationSchedules.isNotEmpty()) {
+            scheduleForm.loadFrom(medicationSchedules)
+        }
+    }
+
     LaunchedEffect(medicationSchedules) {
         if (!scheduleInitialized && medicationSchedules.isNotEmpty()) {
             scheduleForm.loadFrom(medicationSchedules)
@@ -174,7 +210,7 @@ fun MedicationScreen(
         if (!formInitialized && (medication != null || medicationMode == MedicationMode.Create)) {
             medication?.let {
                 name.value = it.name
-                selectedPhotoUri = it.imageUrl?.let(Uri::parse)
+                selectedPhotoUri = it.imageUrl?.let { path -> Uri.fromFile(File(path)) }
                 currentImagePath = it.imageUrl
                 dose.value = it.dose.toString()
                 unit.value = it.unit
@@ -209,12 +245,12 @@ fun MedicationScreen(
     }
 
     //Variable que si es true muestra el diálogo de eliminación
-    var showArchiveDialog by remember {
+    var showArchiveDialog by rememberSaveable {
         mutableStateOf(false)
     }
 
     //Variable que si es true muestra el diálogo de borrado definitivo
-    var showPermanentDeleteDialog by remember {
+    var showPermanentDeleteDialog by rememberSaveable {
         mutableStateOf(false)
     }
 
@@ -235,7 +271,10 @@ fun MedicationScreen(
                     TopBarAction(
                         icon = backIcon,
                         contentDescription = backContentDescription,
-                        onClick = { currentMode = MedicationMode.View }
+                        onClick = {
+                            resetFormFromEntity()
+                            currentMode = MedicationMode.View
+                        }
                     )
                 } else {
                     null
@@ -245,6 +284,7 @@ fun MedicationScreen(
     }
     //Si está en la vista de editar y se pulsa el botón de back se vuelve a la vista de ver
     BackHandler(enabled = currentMode == MedicationMode.Edit) {
+        resetFormFromEntity()
         currentMode = MedicationMode.View
     }
 
@@ -260,17 +300,19 @@ fun MedicationScreen(
             scheduleForm.isValid() &&
             (isChronicTreatment.value || endDate.value != null)
 
-    when (currentMode) {
-        //---------CREATE---------
-        MedicationMode.Create -> {
-            Column(
-                modifier = modifier
-                    .fillMaxSize()
-                    .padding(AppSpacing.md)
-                    .verticalScroll(scrollState),
-                verticalArrangement = Arrangement.Top,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        when (currentMode) {
+            //---------CREATE---------
+            MedicationMode.Create -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .imePadding()
+                        .padding(AppSpacing.md)
+                        .verticalScroll(scrollState),
+                    verticalArrangement = Arrangement.Top,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                 //-----IMAGEN
                 AppPhotoPicker(
                     photoUri = selectedPhotoUri,
@@ -443,7 +485,8 @@ fun MedicationScreen(
                             )
                         }
                     },
-                    primaryEnabled = isFormValid,
+                    primaryEnabled = isFormValid && !isSaving,
+                    primaryLoading = isSaving,
                 )
             }
 
@@ -476,8 +519,9 @@ fun MedicationScreen(
         //----------EDIT-----------
         MedicationMode.Edit -> {
             Column(
-                modifier = modifier
+                modifier = Modifier
                     .fillMaxSize()
+                    .imePadding()
                     .padding(AppSpacing.md)
                     .verticalScroll(scrollState),
                 verticalArrangement = Arrangement.Top,
@@ -644,7 +688,7 @@ fun MedicationScreen(
                                 times = scheduleForm.times,
                                 isChronic = isChronicTreatment.value,
                                 onSaved = { savedImagePath ->
-                                    selectedPhotoUri = savedImagePath?.let(Uri::parse)
+                                    selectedPhotoUri = savedImagePath?.let { Uri.fromFile(File(it)) }
                                     currentImagePath = savedImagePath
                                     newPhotoUri = null
                                     currentMode = MedicationMode.View
@@ -653,46 +697,64 @@ fun MedicationScreen(
                             )
                         }
                     },
-                    primaryEnabled = isFormValid,
+                    primaryEnabled = isFormValid && !isSaving,
+                    primaryLoading = isSaving,
                     secondaryIcon = ImageVector.vectorResource(R.drawable.ic_archive),
                     secondaryContentDescription = stringResource(R.string.medication_archive),
+                    secondaryEnabled = !isSaving,
                     onSecondaryClick = { showArchiveDialog = true },
                 )
             }
         }
         //-------------SEE---------------
         MedicationMode.View -> {
+            val readOnlyScheduleForm = remember(medicationSchedules) {
+                ScheduleFormState().apply { loadFrom(medicationSchedules) }
+            }
+            val readOnlyTimes = remember(medicationSchedules) {
+                medicationSchedules.map { it.time }.distinct().sorted()
+            }
             MedicationViewContent(
-                modifier = modifier,
-                name = name.value,
-                photoUri = selectedPhotoUri,
-                dose = dose.value,
-                unit = unit.value,
-                startDate = startDate.value,
-                endDate = endDate.value,
-                periodicitySummary = scheduleSummary(scheduleForm),
-                times = scheduleForm.times.toList(),
+                modifier = Modifier.fillMaxSize(),
+                name = medication?.name.orEmpty(),
+                photoUri = medication?.imageUrl?.let { Uri.fromFile(File(it)) },
+                dose = medication?.dose?.toString().orEmpty(),
+                unit = medication?.unit.orEmpty(),
+                startDate = medication?.startDate,
+                endDate = medication?.endDate,
+                periodicitySummary = scheduleSummary(readOnlyScheduleForm),
+                times = readOnlyTimes,
                 nextIntake = nextIntake,
-                onEditClick = { currentMode = MedicationMode.Edit },
+                onEditClick = {
+                    resetFormFromEntity()
+                    currentMode = MedicationMode.Edit
+                },
                 onArchiveClick = { showArchiveDialog = true },
                 onStatisticsClick = onStatisticsClick,
                 onHistoryClick = onHistoryClick,
+                actionsEnabled = !isSaving,
             )
         }
         //-------------ARCHIVED---------------
         MedicationMode.Archived -> {
+            val readOnlyScheduleForm = remember(medicationSchedules) {
+                ScheduleFormState().apply { loadFrom(medicationSchedules) }
+            }
+            val readOnlyTimes = remember(medicationSchedules) {
+                medicationSchedules.map { it.time }.distinct().sorted()
+            }
             MedicationArchivedContent(
-                modifier = modifier,
-                name = name.value,
-                photoUri = selectedPhotoUri,
-                dose = dose.value,
-                unit = unit.value,
-                startDate = startDate.value,
-                endDate = endDate.value,
+                modifier = Modifier.fillMaxSize(),
+                name = medication?.name.orEmpty(),
+                photoUri = medication?.imageUrl?.let { Uri.fromFile(File(it)) },
+                dose = medication?.dose?.toString().orEmpty(),
+                unit = medication?.unit.orEmpty(),
+                startDate = medication?.startDate,
+                endDate = medication?.endDate,
                 archivedAt = medication?.deletedAt,
-                periodicitySummary = scheduleSummary(scheduleForm),
-                times = scheduleForm.times.toList(),
-                showSchedule = scheduleInitialized && medicationSchedules.isNotEmpty(),
+                periodicitySummary = scheduleSummary(readOnlyScheduleForm),
+                times = readOnlyTimes,
+                showSchedule = medicationSchedules.isNotEmpty(),
                 onUnarchiveClick = {
                     medication?.let { med ->
                         medicationViewModel.restoreMedication(med) {
@@ -702,8 +764,15 @@ fun MedicationScreen(
                 },
                 onDeletePermanentlyClick = { showPermanentDeleteDialog = true },
                 onStatisticsClick = onStatisticsClick,
+                isSaving = isSaving,
             )
         }
+    }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
     if (showArchiveDialog) {
         AlertDialog(
@@ -718,6 +787,7 @@ fun MedicationScreen(
             },
             confirmButton = {
                 TextButton(
+                    enabled = !isSaving,
                     onClick = {
                         showArchiveDialog = false
                         medication?.let {
@@ -757,6 +827,7 @@ fun MedicationScreen(
             },
             confirmButton = {
                 TextButton(
+                    enabled = !isSaving,
                     onClick = {
                         showPermanentDeleteDialog = false
                         medication?.let {
@@ -807,6 +878,7 @@ private fun MedicationArchivedContent(
     onUnarchiveClick: () -> Unit,
     onDeletePermanentlyClick: () -> Unit,
     onStatisticsClick: () -> Unit,
+    isSaving: Boolean = false,
 ) {
     val datePattern = stringResource(R.string.common_date_pattern)
     val dateFormatter = remember(datePattern) { DateTimeFormatter.ofPattern(datePattern) }
@@ -821,11 +893,14 @@ private fun MedicationArchivedContent(
             AppFormActions(
                 primaryText = stringResource(R.string.medication_unarchive),
                 onPrimaryClick = onUnarchiveClick,
+                primaryEnabled = !isSaving,
+                primaryLoading = isSaving,
                 secondaryIcon = ImageVector.vectorResource(R.drawable.ic_delete),
                 secondaryContentDescription = stringResource(
                     R.string.medication_delete_permanently
                 ),
                 secondaryContentColor = MaterialTheme.colorScheme.error,
+                secondaryEnabled = !isSaving,
                 onSecondaryClick = onDeletePermanentlyClick,
             )
         },
@@ -903,6 +978,7 @@ private fun MedicationViewContent(
     onArchiveClick: () -> Unit,
     onStatisticsClick: () -> Unit,
     onHistoryClick: () -> Unit,
+    actionsEnabled: Boolean = true,
 ) {
     val datePattern = stringResource(R.string.common_date_pattern)
     val dateFormatter = remember(datePattern) { DateTimeFormatter.ofPattern(datePattern) }
@@ -918,8 +994,10 @@ private fun MedicationViewContent(
             AppFormActions(
                 primaryText = stringResource(R.string.editar),
                 onPrimaryClick = onEditClick,
+                primaryEnabled = actionsEnabled,
                 secondaryIcon = ImageVector.vectorResource(R.drawable.ic_archive),
                 secondaryContentDescription = stringResource(R.string.medication_archive),
+                secondaryEnabled = actionsEnabled,
                 onSecondaryClick = onArchiveClick,
             )
         },

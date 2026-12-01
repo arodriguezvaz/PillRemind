@@ -12,6 +12,7 @@ import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.font.PDFont
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import java.io.Closeable
 import java.io.OutputStream
 import java.nio.charset.Charset
 import java.text.NumberFormat
@@ -79,24 +80,23 @@ class AdherencePdfGenerator @Inject constructor() {
             .sortedByDescending { it.scheduledAt }
 
         PDDocument().use { document ->
-            val writer = PdfWriter(document)
-            writer.newPage()
+            PdfWriter(document).use { writer ->
+                writer.newPage()
 
-            drawHeader(
-                writer = writer,
-                profileName = report.profileName,
-                startDate = startDate,
-                endDate = endDate,
-                generatedAt = dateTimeFormatter.format(report.reference),
-                labels = labels,
-                dateFormatter = dateFormatter
-            )
-            drawSummary(writer, report.report, labels, locale)
-            drawDisclaimer(writer, labels)
-            drawMedicationTable(writer, report.report.byMedication, labels, locale)
-            drawMissedIntakes(writer, missedIntakes, labels, dateTimeFormatter, locale)
-
-            writer.finish()
+                drawHeader(
+                    writer = writer,
+                    profileName = report.profileName,
+                    startDate = startDate,
+                    endDate = endDate,
+                    generatedAt = dateTimeFormatter.format(report.reference),
+                    labels = labels,
+                    dateFormatter = dateFormatter
+                )
+                drawSummary(writer, report.report, labels, locale)
+                drawDisclaimer(writer, labels)
+                drawMedicationTable(writer, report.report.byMedication, labels, locale)
+                drawMissedIntakes(writer, missedIntakes, labels, dateTimeFormatter, locale)
+            }
             drawFooters(document, labels, locale)
             document.save(output)
         }
@@ -112,11 +112,21 @@ class AdherencePdfGenerator @Inject constructor() {
         dateFormatter: DateTimeFormatter
     ) {
         writer.writeLine(labels.title, font = PDType1Font.HELVETICA_BOLD, size = 20f, spacingAfter = 8f)
-        writer.writeLine(
-            text = "${labels.profileLabel}: ${profileName.ifBlank { labels.unknownProfile }}",
+        val profileLine = "${labels.profileLabel}: ${profileName.ifBlank { labels.unknownProfile }}"
+        val profileLines = wrapWithEllipsis(
+            text = profileLine,
+            font = PDType1Font.HELVETICA,
             size = 11f,
-            spacingAfter = 2f
+            maxWidth = CONTENT_WIDTH,
+            maxLines = MAX_PROFILE_NAME_LINES
         )
+        profileLines.forEach { line ->
+            writer.writeLine(
+                text = line,
+                size = 11f,
+                spacingAfter = 2f
+            )
+        }
         writer.writeLine(
             text = "${labels.periodLabel}: ${dateFormatter.format(startDate)} – ${dateFormatter.format(endDate)}",
             size = 10f,
@@ -210,28 +220,53 @@ class AdherencePdfGenerator @Inject constructor() {
         labels: AdherencePdfLabels,
         locale: Locale
     ) {
-        writer.ensureSpace(80f)
-        writer.writeSectionTitle(labels.byMedicationTitle)
-
         if (statistics.isEmpty()) {
+            writer.ensureSpace(SECTION_TITLE_HEIGHT + 24f)
+            writer.writeSectionTitle(labels.byMedicationTitle)
             writer.writeParagraph(labels.noDataLabel)
             return
         }
 
-        drawTableHeader(writer, labels)
-        for (row in statistics) {
-            val nameLines = wrap(
+        val preparedRows = statistics.map { row ->
+            val nameLines = wrapWithEllipsis(
                 text = row.medicationName,
                 font = PDType1Font.HELVETICA,
                 size = 10f,
-                maxWidth = MEDICATION_NAME_WIDTH
-            ).take(MAX_MEDICATION_NAME_LINES)
+                maxWidth = MEDICATION_NAME_WIDTH,
+                maxLines = MAX_MEDICATION_NAME_LINES
+            )
             val dose = formatDose(row.dose, row.unit, locale)
-            val doseLine = if (row.isArchived) "$dose · ${labels.archivedLabel}" else dose
+            val rawDoseLine = if (row.isArchived) "$dose · ${labels.archivedLabel}" else dose
+            val doseLine = ellipsize(
+                text = rawDoseLine,
+                font = PDType1Font.HELVETICA,
+                size = 8.5f,
+                maxWidth = MEDICATION_NAME_WIDTH
+            )
             val rowHeight = max(
                 MIN_TABLE_ROW_HEIGHT,
                 6f + nameLines.size * 12f + 12f
             )
+            PreparedMedicationRow(
+                stats = row,
+                nameLines = nameLines,
+                doseLine = doseLine,
+                rowHeight = rowHeight
+            )
+        }
+
+        // Reservamos sitio para el título, la cabecera y la primera fila real
+        // para no dejar nunca cabeceras huérfanas al final de una página.
+        val firstRowHeight = preparedRows.first().rowHeight
+        writer.ensureSpace(SECTION_TITLE_HEIGHT + TABLE_HEADER_HEIGHT + firstRowHeight)
+        writer.writeSectionTitle(labels.byMedicationTitle)
+        drawTableHeader(writer, labels)
+
+        for (prepared in preparedRows) {
+            val row = prepared.stats
+            val nameLines = prepared.nameLines
+            val doseLine = prepared.doseLine
+            val rowHeight = prepared.rowHeight
 
             if (!writer.hasSpace(rowHeight)) {
                 writer.newPage()
@@ -409,7 +444,7 @@ class AdherencePdfGenerator @Inject constructor() {
     /**
      * Escritor que añade páginas y lleva el cursor vertical del documento.
      */
-    private class PdfWriter(private val document: PDDocument) {
+    private class PdfWriter(private val document: PDDocument) : Closeable {
 
         private var stream: PDPageContentStream? = null
 
@@ -535,7 +570,7 @@ class AdherencePdfGenerator @Inject constructor() {
         }
 
         /** Cierra el flujo de la página actual. */
-        fun finish() {
+        override fun close() {
             closeStream()
         }
 
@@ -544,6 +579,14 @@ class AdherencePdfGenerator @Inject constructor() {
             stream = null
         }
     }
+
+    /** Fila de la tabla de medicamentos ya medida y truncada si excede su ancho. */
+    private data class PreparedMedicationRow(
+        val stats: MedicationStatistics,
+        val nameLines: List<String>,
+        val doseLine: String,
+        val rowHeight: Float
+    )
 
     /**
      * Color RGB independiente de Android y de los tokens de Compose.
@@ -556,8 +599,10 @@ class AdherencePdfGenerator @Inject constructor() {
         const val CONTENT_RIGHT = MARGIN + CONTENT_WIDTH
         const val BOTTOM_MARGIN = 60f
         const val SUMMARY_HEIGHT = 58f
+        const val SECTION_TITLE_HEIGHT = 21f
         const val TABLE_HEADER_HEIGHT = 22f
         const val MIN_TABLE_ROW_HEIGHT = 30f
+        const val MAX_PROFILE_NAME_LINES = 2
         const val MAX_MEDICATION_NAME_LINES = 2
         const val MEDICATION_NAME_WIDTH = 215f
         const val TAKEN_COLUMN_RIGHT = 328f
@@ -579,10 +624,14 @@ class AdherencePdfGenerator @Inject constructor() {
 /** Caracteres admitidos por las fuentes estándar de PDF. */
 private val PdfCharset: Charset = Charset.forName("windows-1252")
 
+/** Espacios consecutivos que se colapsan al partir líneas. */
+private val WhitespaceRegex = Regex("\\s+")
+
 /**
  * Convierte un texto en algo que se pueda escribir con las fuentes estándar
  * de PDF. WinAnsi cubre el español y el gallego, pero no emojis ni alfabetos
- * no latinos: esos caracteres se sustituyen por `?` para no romper el informe.
+ * no latinos: esos caracteres se sustituyen por `?` para no romper el informe,
+ * y los caracteres de control C0/DEL se eliminan antes de codificar.
  */
 private fun String.toPdfText(): String {
     val normalized = replace("\r\n", " ")
@@ -594,10 +643,13 @@ private fun String.toPdfText(): String {
     var index = 0
     while (index < normalized.length) {
         val codePoint = normalized.codePointAt(index)
+        index += Character.charCount(codePoint)
+        if (codePoint < ' '.code || codePoint == 0x7F) {
+            continue
+        }
         val text = String(Character.toChars(codePoint))
         val encodable = runCatching { encoder.canEncode(text) }.getOrDefault(false)
         result.append(if (encodable) text else "?")
-        index += Character.charCount(codePoint)
     }
     return result.toString()
 }
@@ -612,7 +664,7 @@ private fun textWidth(text: String, font: PDFont, size: Float): Float =
  * Parte un texto en líneas que caben en el ancho indicado.
  */
 private fun wrap(text: String, font: PDFont, size: Float, maxWidth: Float): List<String> {
-    val normalized = text.toPdfText().replace(Regex("\\s+"), " ").trim()
+    val normalized = text.toPdfText().replace(WhitespaceRegex, " ").trim()
     if (normalized.isEmpty()) return listOf("")
 
     val lines = mutableListOf<String>()
@@ -643,6 +695,40 @@ private fun wrap(text: String, font: PDFont, size: Float, maxWidth: Float): List
         lines += current
     }
     return lines.ifEmpty { listOf("") }
+}
+
+/**
+ * Trunca una línea con puntos suspensivos si supera el ancho disponible.
+ */
+private fun ellipsize(text: String, font: PDFont, size: Float, maxWidth: Float): String {
+    val normalized = text.toPdfText().replace(WhitespaceRegex, " ").trim()
+    if (textWidth(normalized, font, size) <= maxWidth) return normalized
+    val ellipsis = "..."
+    if (textWidth(ellipsis, font, size) >= maxWidth) return ellipsis
+    var end = normalized.length
+    while (end > 0 && textWidth(normalized.take(end).trimEnd() + ellipsis, font, size) > maxWidth) {
+        end--
+    }
+    return normalized.take(end).trimEnd() + ellipsis
+}
+
+/**
+ * Parte un texto hasta [maxLines] líneas y trunca la última con puntos
+ * suspensivos si el contenido sobra.
+ */
+private fun wrapWithEllipsis(
+    text: String,
+    font: PDFont,
+    size: Float,
+    maxWidth: Float,
+    maxLines: Int
+): List<String> {
+    val lines = wrap(text, font, size, maxWidth)
+    if (lines.size <= maxLines) return lines
+    val kept = lines.take(maxLines).toMutableList()
+    val overflow = lines.drop(maxLines - 1).joinToString(" ")
+    kept[maxLines - 1] = ellipsize(overflow, font, size, maxWidth)
+    return kept
 }
 
 /**

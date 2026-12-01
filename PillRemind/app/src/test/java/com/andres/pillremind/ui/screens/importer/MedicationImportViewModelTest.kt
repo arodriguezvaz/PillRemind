@@ -28,6 +28,7 @@ import java.io.ByteArrayInputStream
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -41,7 +42,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -482,7 +482,7 @@ class MedicationImportViewModelTest {
     }
 
     @Test
-    fun `una dosis no numerica bloquea el guardado`() = runTest {
+    fun `una dosis no numerica marca el elemento como incompleto y bloquea el guardado`() = runTest {
         viewModel.onPdfSelected(uri)
         awaitStage(MedicationImportStage.REVIEW)
         val newItem = viewModel.state.value.items.first { it.name == "IBUPROFENO 600 MG" }
@@ -496,11 +496,14 @@ class MedicationImportViewModelTest {
             isChronic = newItem.isChronic
         )
 
+        val edited = viewModel.state.value.items.first { it.key == newItem.key }
+        assertEquals(MedicationImportStatus.INCOMPLETE, edited.status)
+        assertFalse(edited.selected)
+
         viewModel.save()
 
-        val state = awaitError()
-        assertEquals(R.string.medication_import_error_generic, state.errorRes)
-        assertFalse(state.isSaving)
+        assertFalse(viewModel.state.value.isSaving)
+        assertEquals(MedicationImportStage.REVIEW, viewModel.state.value.stage)
         coVerify(exactly = 0) { medicationRepository.insertMedicationsWithSchedules(any()) }
         coVerify(exactly = 0) { reminderScheduler.generateWindow(any(), any()) }
     }
@@ -545,6 +548,104 @@ class MedicationImportViewModelTest {
         assertEquals(MedicationImportStatus.NEW, edited.status)
         assertTrue(edited.selected)
         assertNull(edited.existingMedicationId)
+    }
+
+    @Test
+    fun `buildItems marca como incompleto un nombre en blanco o una dosis invalida`() = runTest {
+        every { medicationRepository.getAllMedications(1) } returns flowOf(emptyList())
+        coEvery { importRepository.parsePdf(any()) } returns MedicationImportResult.Success(
+            listOf(
+                ImportedMedication(
+                    name = "   ",
+                    doseText = "1",
+                    unit = "comprimidos"
+                ),
+                ImportedMedication(
+                    name = "IBUPROFENO 600 MG",
+                    doseText = "0",
+                    unit = "comprimidos"
+                ),
+                ImportedMedication(
+                    name = "OMEPRAZOL 20 MG",
+                    doseText = "NaN",
+                    unit = "cápsulas"
+                )
+            )
+        )
+
+        viewModel.onPdfSelected(uri)
+        val state = awaitStage(MedicationImportStage.REVIEW)
+
+        assertEquals(3, state.items.size)
+        state.items.forEach { item ->
+            assertEquals(MedicationImportStatus.INCOMPLETE, item.status)
+            assertFalse(item.selected)
+        }
+    }
+
+    @Test
+    fun `onEditItem marca como incompleto un nombre en blanco`() = runTest {
+        viewModel.onPdfSelected(uri)
+        awaitStage(MedicationImportStage.REVIEW)
+
+        val newItem = viewModel.state.value.items.first { it.name == "IBUPROFENO 600 MG" }
+        viewModel.onEditItem(
+            key = newItem.key,
+            name = "   ",
+            doseText = "1",
+            unit = "comprimidos",
+            scheduleRules = listOf(ScheduleRule.EveryNDays(1)),
+            times = listOf(LocalTime.of(9, 0)),
+            isChronic = false
+        )
+
+        val edited = viewModel.state.value.items.first { it.key == newItem.key }
+        assertEquals(MedicationImportStatus.INCOMPLETE, edited.status)
+        assertFalse(edited.selected)
+    }
+
+    @Test
+    fun `onEditItem prefiere el medicamento activo frente al archivado`() = runTest {
+        val archived = existing.copy(
+            id = 7,
+            deletedAt = LocalDateTime.of(2026, 9, 1, 12, 0)
+        )
+        every { medicationRepository.getAllMedications(1) } returns
+            flowOf(listOf(archived, existing))
+
+        viewModel.onPdfSelected(uri)
+        awaitStage(MedicationImportStage.REVIEW)
+
+        val newItem = viewModel.state.value.items.first { it.name == "IBUPROFENO 600 MG" }
+        viewModel.onEditItem(
+            key = newItem.key,
+            name = "ENALAPRIL 5MG",
+            doseText = "1",
+            unit = "comprimidos",
+            scheduleRules = listOf(ScheduleRule.EveryNDays(1)),
+            times = listOf(LocalTime.of(9, 0)),
+            isChronic = true
+        )
+
+        val edited = viewModel.state.value.items.first { it.key == newItem.key }
+        assertEquals(MedicationImportStatus.EXISTING, edited.status)
+        assertEquals(1, edited.existingMedicationId)
+        assertFalse(edited.existingArchived)
+    }
+
+    @Test
+    fun `reset cancela la lectura en curso y vuelve al selector`() = runTest {
+        val gate = CompletableDeferred<MedicationImportResult>()
+        coEvery { importRepository.parsePdf(any()) } coAnswers { gate.await() }
+
+        viewModel.onPdfSelected(uri)
+        assertEquals(MedicationImportStage.READING, viewModel.state.value.stage)
+
+        viewModel.reset()
+        gate.complete(MedicationImportResult.Success(imported))
+
+        assertEquals(MedicationImportStage.PICK_FILE, viewModel.state.value.stage)
+        assertTrue(viewModel.state.value.items.isEmpty())
     }
 
     private suspend fun awaitStage(stage: MedicationImportStage): MedicationImportUiState =

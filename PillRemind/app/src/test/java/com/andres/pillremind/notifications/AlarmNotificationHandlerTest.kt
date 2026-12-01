@@ -20,6 +20,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -223,6 +224,28 @@ class AlarmNotificationHandlerTest {
             context.getString(R.string.notification_text, "09:00", "0.5 mg"),
             notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
         )
+    }
+
+    @Test
+    fun `no notifica en API 33 si las notificaciones estan desactivadas aunque tenga permiso`() = runTest {
+        notificationPermissionGranted = true
+        shadowOf(notificationManager).setNotificationsEnabled(false)
+        coEvery { intakeRepository.getIntakeById(INTAKE_ID) } returns createIntake()
+        coEvery { medicationRepository.getMedicationByIdOnce(MEDICATION_ID) } returns
+            createMedication()
+        coEvery { profileRepository.getProfileByIdOnce(PROFILE_ID) } returns createProfile()
+
+        handler.handle(INTAKE_ID)
+
+        assertEquals(0, shadowOf(notificationManager).size())
+        coVerify(exactly = 1) { reminderScheduler.generateWindow(any(), any()) }
+    }
+
+    @Test(expected = CancellationException::class)
+    fun `propaga CancellationException al procesar la alarma`() = runTest {
+        coEvery { intakeRepository.getIntakeById(INTAKE_ID) } throws CancellationException("cancelado")
+
+        handler.handle(INTAKE_ID)
     }
 
     @Test
