@@ -1,7 +1,5 @@
 package com.andres.pillremind.domain.parsing
 
-import kotlin.math.abs
-
 /**
  * Campos que se pueden extraer del OCR de la caja de un medicamento.
  *
@@ -66,23 +64,9 @@ object BoxTextParser {
         "(?i)\\bsobres?\\b(?!\\s+(?:la|el|los|las|un|una|su|sus|piel|mucosas?|heridas?|zonas?|ojos?)\\b)"
     )
 
-    private val whitespace = Regex("\\s+")
-
-    private val trailingNamePunctuation = Regex("[\\s\\d().,\\-'\"’‘“”´`*+;:!?]+$")
-
     private val countableFormUnits = setOf(
         "comprimidos", "cápsulas", "sobres", "parches", "supositorios",
         "inyecciones", "viales", "ampollas", "puffs", "pulverizaciones"
-    )
-
-    /**
-     * Palabras que describen el producto o el envase, no su nombre comercial.
-     * Se filtran solo cuando toda la línea es un descriptor; una mezcla como
-     * "MABOdol CBD" se conserva.
-     */
-    private val genericNameWords = setOf(
-        "CANNABIDIOL", "CBD", "THC", "SIN", "SABOR", "HIDRÓFILA",
-        "HIDROFILA", "FÍSICA", "FISICA", "AROMA"
     )
 
     /**
@@ -162,11 +146,13 @@ object BoxTextParser {
         }
         val intakePair = explicitIntake ?: impliedIntake
 
-        val nameGuess = pickName(
+        val nameGuess = BoxNameScorer.pickName(
             lines = useful,
             strengthMatch = strengthMatch,
             strengthValues = strengthMatches.map { it.match.value }.toSet(),
             intakeMatch = explicitIntakeMatch?.first,
+            formWords = formWords,
+            matchesFormWord = ::matchesFormWord,
             requireGeometry = requireGeometry
         )
 
@@ -283,156 +269,6 @@ object BoxTextParser {
             line.contains(word, ignoreCase = true)
         }
 
-    /**
-     * Elige el nombre y calcula si hay suficiente confianza para rellenarlo.
-     *
-     * Con geometría, la altura de la línea es la señal principal: el nombre
-     * comercial suele ser el texto más grande. Un texto pequeño en la franja
-     * superior (marca, logo) se penaliza. Sin geometría se conserva el orden de
-     * aparición.
-     */
-    private fun pickName(
-        lines: List<CandidateLine>,
-        strengthMatch: MatchResult?,
-        strengthValues: Set<String>,
-        intakeMatch: MatchResult?,
-        requireGeometry: Boolean
-    ): NameGuess {
-        val candidates = lines.filter { line ->
-            val text = line.text
-            text.length in 3..40 &&
-                text.any(Char::isLetter) &&
-                text.firstOrNull()?.isLowerCase() != true &&
-                !text.trimEnd().endsWith(".") &&
-                text.count(Char::isWhitespace) <= 4 &&
-                !isGenericNameLine(text) &&
-                strengthValues.none { text.contains(it, true) } &&
-                formWords.none { matchesFormWord(text, it) } &&
-                (intakeMatch == null || !text.contains(intakeMatch.value, true))
-        }
-
-        val hasGeometry = lines.any { it.box != null }
-
-        if (candidates.isEmpty()) {
-            val fallback = strengthMatch
-                ?.let { strengthLinePrefix(lines.map { it.text }, it.value) }
-                ?.takeIf { text ->
-                    text.length in 3..40 &&
-                        text.any(Char::isLetter) &&
-                        formWords.none { matchesFormWord(text, it) }
-                }
-                ?.let(::cleanName)
-                ?.takeIf { it.isNotBlank() }
-            val fallbackLine = strengthMatch?.let { match ->
-                lines.firstOrNull { it.text.contains(match.value, true) }
-            }
-            val fallbackScore = fallbackLine?.let { nameScore(it) } ?: 0f
-            val fallbackTopBand = fallbackLine?.box?.top
-                ?.let { it < TOP_BAND } == true
-            val confident = if (requireGeometry) {
-                fallback != null &&
-                    fallbackLine?.box != null &&
-                    fallbackScore >= MIN_NAME_SCORE &&
-                    !fallbackTopBand &&
-                    !isGenericNameLine(fallback)
-            } else {
-                fallback != null
-            }
-            return NameGuess(
-                name = if (confident) fallback else null,
-                candidates = listOfNotNull(fallback),
-                confident = confident
-            )
-        }
-
-        if (!hasGeometry) {
-            val chosen = candidates.firstOrNull { it.text.contains('®') }
-                ?: candidates.first()
-            val names = candidates
-                .mapNotNull { cleanName(it.text).takeIf(String::isNotBlank) }
-                .distinctBy { it.lowercase() }
-                .take(MAX_NAME_CANDIDATES)
-            val name = cleanName(chosen.text).takeIf { it.isNotBlank() }
-            return NameGuess(
-                name = if (requireGeometry) null else name,
-                candidates = names,
-                confident = !requireGeometry && name != null
-            )
-        }
-
-        val scored = candidates
-            .mapNotNull { line ->
-                val name = cleanName(line.text)
-                if (name.isBlank()) {
-                    null
-                } else {
-                    ScoredName(
-                        name = name,
-                        score = nameScore(line),
-                        inTopBand = line.box?.top?.let { it < TOP_BAND } == true
-                    )
-                }
-            }
-            .sortedByDescending { it.score }
-            .distinctBy { it.name.lowercase() }
-
-        if (scored.isEmpty()) {
-            return NameGuess(null, emptyList(), confident = false)
-        }
-
-        val best = scored.first()
-        val second = scored.getOrNull(1)
-        val confident = best.score >= MIN_NAME_SCORE &&
-            !best.inTopBand &&
-            (second == null || best.score >= second.score * NAME_MARGIN)
-
-        return NameGuess(
-            name = if (confident) best.name else null,
-            candidates = scored.take(MAX_NAME_CANDIDATES).map { it.name },
-            confident = confident
-        )
-    }
-
-    /**
-     * Puntuación orientativa del nombre. La altura manda; el área y la
-     * centralidad desempatan. Los valores son deliberadamente conservadores:
-     * es preferible enseñar candidatos a rellenar un nombre incorrecto.
-     */
-    private fun nameScore(line: CandidateLine): Float {
-        val box = line.box ?: return 0f
-        val height = box.height
-        val area = box.width * height
-        val centrality = 1f - abs(box.centerY - 0.5f)
-        val topPenalty = if (box.top < TOP_BAND && height < TOP_BAND_MAX_HEIGHT) {
-            TOP_PENALTY
-        } else {
-            1f
-        }
-        val trademark = if (line.text.contains('®')) TRADEMARK_BONUS else 1f
-        return (height * 2.5f + area * 0.5f + centrality * 0.2f) *
-            topPenalty *
-            trademark
-    }
-
-    private fun isGenericNameLine(text: String): Boolean {
-        val words = text
-            .split(whitespace)
-            .map { it.trim(' ', ',', '.', '-', '®').uppercase() }
-            .filter { it.isNotBlank() }
-        return words.isNotEmpty() && words.all { it in genericNameWords }
-    }
-
-    private fun strengthLinePrefix(lines: List<String>, strengthValue: String): String? {
-        val line = lines.firstOrNull { it.contains(strengthValue, true) } ?: return null
-        return line.substringBefore(strengthValue, "").trim().takeIf { it.isNotBlank() }
-    }
-
-    private fun cleanName(line: String): String =
-        line
-            .replace("®", "")
-            .replace(trailingNamePunctuation, "")
-            .trim()
-
     private fun formatPresentation(match: MatchResult): String {
         val dose = DoseUnitNormalizer.normalizeNumber(match.groupValues[1])
         val unit = DoseUnitNormalizer.normalizeUnit(match.groupValues[2]) ?: match.groupValues[2]
@@ -475,33 +311,8 @@ object BoxTextParser {
         else -> "dosis"
     }
 
-    private data class CandidateLine(
-        val text: String,
-        val box: OcrLine?
-    )
-
     private data class StrengthMatch(
         val match: MatchResult,
         val line: CandidateLine
     )
-
-    private data class ScoredName(
-        val name: String,
-        val score: Float,
-        val inTopBand: Boolean
-    )
-
-    private data class NameGuess(
-        val name: String?,
-        val candidates: List<String>,
-        val confident: Boolean
-    )
-
-    private const val MAX_NAME_CANDIDATES = 3
-    private const val MIN_NAME_SCORE = 0.10f
-    private const val NAME_MARGIN = 1.25f
-    private const val TOP_BAND = 0.18f
-    private const val TOP_BAND_MAX_HEIGHT = 0.09f
-    private const val TOP_PENALTY = 0.4f
-    private const val TRADEMARK_BONUS = 1.2f
 }

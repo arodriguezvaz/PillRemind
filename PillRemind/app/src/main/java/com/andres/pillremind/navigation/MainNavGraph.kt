@@ -17,14 +17,9 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
-import androidx.navigation.navigation
 import com.andres.pillremind.ui.screens.history.HistoryScreen
 import com.andres.pillremind.ui.screens.home.HomeScreen
-import com.andres.pillremind.ui.screens.importer.MedicationImportScreen
 import com.andres.pillremind.ui.screens.main.TopBarState
-import com.andres.pillremind.ui.screens.medication.MedicationMode
-import com.andres.pillremind.ui.screens.medication.MedicationScreen
-import com.andres.pillremind.ui.screens.medications.ArchivedMedicationsScreen
 import com.andres.pillremind.ui.screens.medications.MedicationsScreen
 import com.andres.pillremind.ui.screens.profile.ProfileMode
 import com.andres.pillremind.ui.screens.profile.ProfileScreen
@@ -174,7 +169,7 @@ fun MainNavigationGraph(
  * @param route Ruta del destino que informa el estado.
  * @param onTopBarChange Callback general que recibe la ruta y el estado.
  */
-private fun topBarChangeFor(
+internal fun topBarChangeFor(
     route: String,
     onTopBarChange: (route: String, state: TopBarState?) -> Unit
 ): (TopBarState?) -> Unit = { state -> onTopBarChange(route, state) }
@@ -208,7 +203,7 @@ private fun DestinationSurface(content: @Composable () -> Unit) {
  * @param arguments Argumentos de navegación del destino.
  * @param content Contenido del destino.
  */
-private fun NavGraphBuilder.appComposable(
+internal fun NavGraphBuilder.appComposable(
     route: String,
     arguments: List<NamedNavArgument> = emptyList(),
     content: @Composable (NavBackStackEntry) -> Unit,
@@ -217,159 +212,5 @@ private fun NavGraphBuilder.appComposable(
         DestinationSurface {
             content(backStackEntry)
         }
-    }
-}
-
-/**
- * Añade al grafo de navegación los destinos relacionados con la gestión
- * de medicamentos.
- *
- * Este subgrafo permite visualizar la información de un medicamento
- * existente o crear uno nuevo. Las pantallas incluidas reutilizan el mismo
- * composable adaptando su estado dependiendo del modo de operación.
- *
- * El destino de visualización recibe el identificador del medicamento
- * mediante argumentos de navegación.
- *
- * @param navController Controlador utilizado para gestionar la navegación
- * entre los destinos de este subgrafo.
- * @param onTopBarChange Callback para publicar overrides de la barra superior.
- * Recibe la ruta del destino que lo publica y su estado.
- */
-fun NavGraphBuilder.medicationNavGraph(
-    navController: NavHostController,
-    onTopBarChange: (route: String, state: TopBarState?) -> Unit
-) {
-    navigation(
-        route = Graph.MEDICATION,
-        startDestination = MedicationScreens.MedicationCreateScreen.route
-    ) {
-        appComposable(
-            route = MedicationScreens.MedicationSeeScreen.route,
-            arguments = listOf(navArgument("medicationId") {
-                type = NavType.IntType
-            })
-        ) { backStackEntry ->
-            val medicationId = backStackEntry.arguments?.getInt("medicationId")
-
-            MedicationScreen(
-                medicationMode = MedicationMode.View,
-                onArchivedClicked = {
-                    navController.popBackStack()
-                },
-                onStatisticsClick = {
-                    medicationId?.let { id ->
-                        navController.navigate(
-                            StatisticsScreens.MedicationStatistics.createRoute(id)
-                        ) {
-                            launchSingleTop = true
-                        }
-                    }
-                },
-                onHistoryClick = {
-                    medicationId?.let { id ->
-                        navController.navigate(
-                            HistoryScreens.History.createRoute(id)
-                        ) {
-                            launchSingleTop = true
-                        }
-                    }
-                },
-                onTopBarChange = topBarChangeFor(
-                    MedicationScreens.MedicationSeeScreen.route,
-                    onTopBarChange
-                ),
-            )
-        }
-        appComposable(route = MedicationScreens.MedicationCreateScreen.route) {
-            MedicationScreen(
-                onSaveClicked = { navController.popBackStack() },
-                medicationMode = MedicationMode.Create,
-            )
-        }
-        appComposable(route = MedicationScreens.MedicationImportScreen.route) {
-            MedicationImportScreen(
-                onSaved = { navController.popBackStack() },
-                onOpenMedication = { id, archived ->
-                    val route = if (archived) {
-                        MedicationScreens.ArchivedMedicationSeeScreen.createRoute(id)
-                    } else {
-                        MedicationScreens.MedicationSeeScreen.createRoute(id)
-                    }
-                    navController.navigate(route) {
-                        launchSingleTop = true
-                    }
-                },
-            )
-        }
-        appComposable(route = MedicationScreens.ArchivedMedicationsScreen.route) {
-            ArchivedMedicationsScreen(
-                onMedicationClick = { id ->
-                    navController.navigate(
-                        MedicationScreens.ArchivedMedicationSeeScreen.createRoute(id)
-                    ) {
-                        launchSingleTop = true
-                    }
-                },
-            )
-        }
-        appComposable(
-            route = MedicationScreens.ArchivedMedicationSeeScreen.route,
-            arguments = listOf(navArgument("medicationId") {
-                type = NavType.IntType
-            })
-        ) { backStackEntry ->
-            val medicationId = backStackEntry.arguments?.getInt("medicationId")
-
-            MedicationScreen(
-                medicationMode = MedicationMode.Archived,
-                onUnarchivedClicked = { navController.popBackStack() },
-                onDeletedPermanentlyClicked = { navController.popBackStack() },
-                onStatisticsClick = {
-                    medicationId?.let { id ->
-                        navController.navigate(
-                            StatisticsScreens.MedicationStatistics.createRoute(id)
-                        ) {
-                            launchSingleTop = true
-                        }
-                    }
-                },
-            )
-        }
-    }
-}
-
-/**
- * Destinos de navegación pertenecientes al flujo de gestión de medicamentos.
- *
- * Cada objeto representa una pantalla accesible dentro del grafo
- * [Graph.MEDICATION].
- *
- * @property route Ruta utilizada por Navigation Compose para identificar
- * el destino.
- */
-sealed class MedicationScreens(val route: String) {
-    object MedicationSeeScreen : MedicationScreens("medication/see/{medicationId}") {
-        fun createRoute(medicationId: Int) = "medication/see/$medicationId"
-    }
-
-    object MedicationCreateScreen : MedicationScreens("medication/create")
-
-    /**
-     * Importación de medicamentos desde una hoja de medicación en PDF.
-     */
-    object MedicationImportScreen : MedicationScreens("medication/import")
-
-    /**
-     * Lista de medicamentos archivados del perfil activo.
-     */
-    object ArchivedMedicationsScreen : MedicationScreens("medication/archived")
-
-    /**
-     * Detalle de un medicamento archivado.
-     */
-    object ArchivedMedicationSeeScreen :
-        MedicationScreens("medication/archived/{medicationId}") {
-        fun createRoute(medicationId: Int) = "medication/archived/$medicationId"
     }
 }
