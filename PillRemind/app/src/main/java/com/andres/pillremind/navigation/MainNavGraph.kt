@@ -59,7 +59,7 @@ fun MainNavigationGraph(
     navController: NavHostController,
     rootNavController: NavHostController,
     paddingValues: PaddingValues,
-    onTopBarChange: (route: String, state: TopBarState) -> Unit
+    onTopBarChange: (route: String, state: TopBarState?) -> Unit
 ) {
     val openStatistics = {
         navController.navigate(StatisticsScreens.Statistics.route) {
@@ -176,8 +176,8 @@ fun MainNavigationGraph(
  */
 private fun topBarChangeFor(
     route: String,
-    onTopBarChange: (route: String, state: TopBarState) -> Unit
-): (TopBarState) -> Unit = { state -> onTopBarChange(route, state) }
+    onTopBarChange: (route: String, state: TopBarState?) -> Unit
+): (TopBarState?) -> Unit = { state -> onTopBarChange(route, state) }
 
 /**
  * Superficie opaca común a los destinos de los grafos principales.
@@ -238,7 +238,7 @@ private fun NavGraphBuilder.appComposable(
  */
 fun NavGraphBuilder.medicationNavGraph(
     navController: NavHostController,
-    onTopBarChange: (route: String, state: TopBarState) -> Unit
+    onTopBarChange: (route: String, state: TopBarState?) -> Unit
 ) {
     navigation(
         route = Graph.MEDICATION,
@@ -285,10 +285,6 @@ fun NavGraphBuilder.medicationNavGraph(
             MedicationScreen(
                 onSaveClicked = { navController.popBackStack() },
                 medicationMode = MedicationMode.Create,
-                onTopBarChange = topBarChangeFor(
-                    MedicationScreens.MedicationCreateScreen.route,
-                    onTopBarChange
-                )
             )
         }
         appComposable(route = MedicationScreens.MedicationImportScreen.route) {

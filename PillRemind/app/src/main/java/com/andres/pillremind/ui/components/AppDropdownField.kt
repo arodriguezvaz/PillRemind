@@ -42,7 +42,8 @@ fun AppDropdownField(
     onOptionSelected: (String) -> Unit,
     modifier: Modifier = Modifier,
     placeholder: String? = null,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    onOptionIndexSelected: ((Int) -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -99,11 +100,12 @@ fun AppDropdownField(
                 onDismissRequest = { expanded = false },
 
                 ) {
-                options.forEach { option ->
+                options.forEachIndexed { index, option ->
                     DropdownMenuItem(
                         text = { Text(option) },
                         onClick = {
                             onOptionSelected(option)
+                            onOptionIndexSelected?.invoke(index)
                             expanded = false
                         }
                     )
