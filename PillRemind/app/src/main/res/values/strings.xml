@@ -125,7 +125,6 @@
     <string name="profile_statistics_description">Adherencia y resumen de tomas</string>
     <string name="profile_archived_medications">Medicamentos archivados</string>
     <string name="profile_archived_medications_description">Consulta, recupera o elimina medicamentos archivados</string>
-    <string name="profile_history_section">Historial</string>
     <string name="profile_view_history">Ver historial de tomas</string>
     <string name="profile_history_description">Busca y filtra las tomas registradas</string>
     <string name="profile_export_report">Exportar informe de adherencia</string>
@@ -322,7 +321,6 @@
     <string name="medication_empty_title">Aún no tienes medicamentos</string>
     <string name="medication_empty_body">Crea un medicamento o importa tu hoja de medicación del SERGAS en PDF para añadirlos todos de una vez.</string>
     <string name="medication_search_no_results">No hay resultados para «%1$s»</string>
-    <string name="medication_missing_schedule">pauta y al menos una hora</string>
     <string name="medication_dose_invalid">La dosis debe ser un número mayor que 0. Puedes usar coma o punto.</string>
     <string name="medication_date_range_invalid">La fecha de fin no puede ser anterior a la de inicio.</string>
     <string name="medication_invalid_data_title">Datos no válidos</string>
@@ -611,9 +609,6 @@
     <!-- Acciones y fotos -->
     <string name="common_ok">OK</string>
     <string name="common_cancel">Cancelar</string>
-    <string name="common_not_specified">Sin dato</string>
-    <string name="common_yes">Sí</string>
-    <string name="common_no">No</string>
     <string name="common_today">Hoy</string>
     <string name="common_tomorrow">Mañana</string>
     <string name="common_date_pattern">dd/MM/yyyy</string>
