@@ -3,6 +3,7 @@ package com.andres.pillremind.notifications
 import android.util.Log
 import com.andres.pillremind.domain.repository.IntakeRepository
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import java.time.LocalDateTime
 
 /**
@@ -22,17 +23,25 @@ class MarkAsTakenHandler @Inject constructor(
     /**
      * Registra la toma indicada y cancela su notificación.
      *
+     * Si la toma ya estaba registrada, no sobrescribe su marca temporal original
+     * y únicamente cancela la notificación.
+     *
      * @param intakeId Identificador de la toma marcada como realizada.
      */
     suspend fun handle(intakeId: Int) {
-        if (intakeId == -1) return
+        if (intakeId <= 0) return
 
         try {
-            // Actualiza únicamente takenAt para no tocar los snapshots de la toma.
-            intakeRepository.markTaken(intakeId, LocalDateTime.now())
+            val intake = intakeRepository.getIntakeById(intakeId)
+            if (intake != null && intake.takenAt == null) {
+                // Actualiza únicamente takenAt para no tocar los snapshots de la toma.
+                intakeRepository.markTaken(intakeId, LocalDateTime.now())
+            }
 
-            // Elimina la notificación una vez marcada como tomada
+            // Elimina la notificación una vez procesada la acción.
             intakeNotifications.cancel(intakeId)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e("PillDebug", "MarkAsTaken - Error", e)
         }

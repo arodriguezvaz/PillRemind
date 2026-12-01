@@ -3,6 +3,9 @@ package com.andres.pillremind.notifications
 import com.andres.pillremind.domain.model.Intake
 import com.andres.pillremind.domain.repository.IntakeRepository
 import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -16,10 +19,13 @@ import java.time.ZoneId
  * @param intakeRepository Repositorio de tomas.
  * @param alarmScheduler Programador de alarmas del sistema.
  */
+@Singleton
 class ReminderScheduler @Inject constructor(
     private val intakeRepository: IntakeRepository,
     private val alarmScheduler: AlarmScheduler,
 ) {
+
+    private val mutex = Mutex()
 
     companion object {
         /**
@@ -38,20 +44,20 @@ class ReminderScheduler @Inject constructor(
      * futura) y termina en `hoy + WINDOW_DAYS - 1`. La inserción es idempotente:
      * los días que ya existían no se duplican y conservan su ID real.
      *
-     * @param today Día de referencia para calcular la ventana.
      * @param now Momento de referencia para decidir qué tomas son futuras.
+     * @param today Día de referencia para calcular la ventana.
      * @return Tomas generadas, incluidas las que ya existían, con su ID real.
      */
     suspend fun generateWindow(
-        today: LocalDate = LocalDate.now(),
-        now: LocalDateTime = LocalDateTime.now()
-    ): List<Intake> {
+        now: LocalDateTime = LocalDateTime.now(),
+        today: LocalDate = now.toLocalDate()
+    ): List<Intake> = mutex.withLock {
         val desde = intakeRepository.getLastGeneratedDate()
         val hasta = windowEnd(today)
         val inicio = if (desde.isBefore(today)) desde else today
-        val intakes = generateAndSchedule(inicio, hasta, now)
+        val intakes = generateAndScheduleLocked(inicio, hasta, now)
         intakeRepository.saveLastGeneratedDate(hasta)
-        return intakes
+        intakes
     }
 
     /**
@@ -74,6 +80,14 @@ class ReminderScheduler @Inject constructor(
         desde: LocalDate,
         hasta: LocalDate,
         now: LocalDateTime = LocalDateTime.now()
+    ): List<Intake> = mutex.withLock {
+        generateAndScheduleLocked(desde, hasta, now)
+    }
+
+    private suspend fun generateAndScheduleLocked(
+        desde: LocalDate,
+        hasta: LocalDate,
+        now: LocalDateTime
     ): List<Intake> {
         // Si la última generación quedó en una fecha posterior (por ejemplo,
         // porque el worker ya generó mañana), se genera al menos el día `hasta`

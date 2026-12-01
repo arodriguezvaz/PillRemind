@@ -3,6 +3,7 @@ package com.andres.pillremind.notifications
 import android.content.Intent
 import android.util.Log
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 
 /**
  * Reprograma las alarmas de recordatorio cuando el sistema invalida las
@@ -11,8 +12,9 @@ import javax.inject.Inject
  * `AlarmManager` no conserva las alarmas exactas después de un reinicio, por lo
  * que al arrancar el dispositivo hay que volver a generarlas. También se
  * reprograman cuando la app se actualiza, ya que el sistema puede cancelar las
- * alarmas del proceso anterior, y cuando el usuario concede el permiso de
- * alarmas exactas, para convertir las alarmas inexactas de fallback en exactas.
+ * alarmas del proceso anterior, cuando el usuario concede el permiso de
+ * alarmas exactas para convertir las alarmas inexactas de fallback en exactas,
+ * y cuando cambia la hora o la zona horaria del dispositivo.
  *
  * La generación se delega en [ReminderScheduler.generateWindow], la misma fuente
  * de verdad que usan Home y el worker diario.
@@ -41,7 +43,9 @@ class BootRescheduleHandler @Inject constructor(
         fun isRescheduleAction(action: String?): Boolean =
             action == Intent.ACTION_BOOT_COMPLETED ||
                 action == Intent.ACTION_MY_PACKAGE_REPLACED ||
-                action == ACTION_EXACT_ALARM_PERMISSION_CHANGED
+                action == ACTION_EXACT_ALARM_PERMISSION_CHANGED ||
+                action == Intent.ACTION_TIMEZONE_CHANGED ||
+                action == Intent.ACTION_TIME_CHANGED
     }
 
     /**
@@ -54,6 +58,8 @@ class BootRescheduleHandler @Inject constructor(
 
         try {
             reminderScheduler.generateWindow()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e("BootReceiver", "No se pudieron reprogramar los recordatorios", e)
         }
