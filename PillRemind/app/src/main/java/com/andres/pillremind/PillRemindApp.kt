@@ -12,11 +12,16 @@ import coil.Coil
 import coil.ImageLoader
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.andres.pillremind.data.utils.ImageStore
 import com.andres.pillremind.notifications.DailyIntakeWorker
 import com.andres.pillremind.notifications.NotificationChannels
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 /**
@@ -29,6 +34,11 @@ import java.util.concurrent.TimeUnit
 class PillRemindApp : Application(), Configuration.Provider {
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
+
+    @Inject
+    lateinit var imageStore: ImageStore
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     // WorkManager llama a esta propiedad antes de inicializarse.
     // Esta configuración conecta HiltWorkerFactory con WorkManager.
@@ -43,6 +53,9 @@ class PillRemindApp : Application(), Configuration.Provider {
         createNotificationChannel()
         scheduleDailyIntakeWorker()
         setupImageLoader()
+        appScope.launch {
+            imageStore.cleanTempCache()
+        }
     }
 
     /**

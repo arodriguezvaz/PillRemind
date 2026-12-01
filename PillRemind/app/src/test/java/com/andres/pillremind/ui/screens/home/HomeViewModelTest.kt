@@ -16,6 +16,7 @@ import io.mockk.slot
 import io.mockk.verify
 import java.time.LocalDateTime
 import java.time.LocalTime
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -306,6 +307,20 @@ class HomeViewModelTest {
 
         coVerify(exactly = 1) { intakeRepository.markTaken(1, null) }
         verify(exactly = 0) { intakeNotifications.cancel(any()) }
+    }
+
+    @Test
+    fun `tomarIntake ignora doble pulsacion concurrente sobre la misma toma`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { intakeRepository.markTaken(1, any()) } coAnswers { gate.await() }
+        val target = intakeWithMedication(id = 1, takenAt = null)
+
+        viewModel.tomarIntake(target)
+        viewModel.tomarIntake(target)
+
+        gate.complete(Unit)
+
+        coVerify(exactly = 1) { intakeRepository.markTaken(1, any()) }
     }
 
     private fun createViewModel(): HomeViewModel = HomeViewModel(

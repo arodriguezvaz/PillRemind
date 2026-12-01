@@ -165,16 +165,16 @@ fun HistoryFiltersSheetContent(
     }
 
     val medicationAll = stringResource(R.string.history_filter_medication_all)
-    val medicationLabels = mutableListOf(medicationAll)
-    val medicationByLabel = mutableMapOf<String, HistoryMedicationOption?>(medicationAll to null)
-    medications.forEach { option ->
-        val label = if (option.isArchived) {
-            stringResource(R.string.history_medication_archived_option, option.name)
-        } else {
-            option.name
+    val medicationLabels = buildList {
+        add(medicationAll)
+        medications.forEach { option ->
+            val label = if (option.isArchived) {
+                stringResource(R.string.history_medication_archived_option, option.name)
+            } else {
+                option.name
+            }
+            add(label)
         }
-        medicationLabels += label
-        medicationByLabel[label] = option
     }
     val selectedMedication = medications.firstOrNull { it.id == filters.medicationId }
     val medicationValue = when {
@@ -229,8 +229,11 @@ fun HistoryFiltersSheetContent(
             AppDropdownField(
                 value = medicationValue,
                 options = medicationLabels,
-                onOptionSelected = { label ->
-                    onMedicationSelected(medicationByLabel[label])
+                onOptionSelected = {},
+                onOptionIndexSelected = { index ->
+                    onMedicationSelected(
+                        if (index == 0) null else medications.getOrNull(index - 1)
+                    )
                 },
             )
         }

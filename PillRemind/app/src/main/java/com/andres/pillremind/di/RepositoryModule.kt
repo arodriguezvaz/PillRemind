@@ -8,6 +8,8 @@ import com.andres.pillremind.data.repository.ProfileRepositoryImpl
 import com.andres.pillremind.data.repository.ScheduleRepositoryImpl
 import com.andres.pillremind.data.repository.UpdateRepositoryImpl
 import com.andres.pillremind.data.repository.UserRepositoryImpl
+import com.andres.pillremind.data.utils.AppImageStore
+import com.andres.pillremind.data.utils.ImageStore
 import com.andres.pillremind.domain.repository.BackupRepository
 import com.andres.pillremind.domain.repository.IntakeRepository
 import com.andres.pillremind.domain.repository.MedicationImportRepository
@@ -52,4 +54,7 @@ abstract class RepositoryModule {
 
     @Binds
     abstract fun bindUpdateRepository(impl: UpdateRepositoryImpl): UpdateRepository
+
+    @Binds
+    abstract fun bindImageStore(impl: AppImageStore): ImageStore
 }
