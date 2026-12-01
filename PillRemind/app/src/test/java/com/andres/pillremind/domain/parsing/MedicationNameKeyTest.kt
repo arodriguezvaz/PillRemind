@@ -109,4 +109,23 @@ class MedicationNameKeyTest {
             )
         )
     }
+
+    @Test
+    fun `conserva el separador decimal en la concentracion`() {
+        val (brand, strength) = MedicationNameKey.brandAndStrength("METOTREXATO 2,5 MG")
+
+        assertEquals("METOTREXATO", brand)
+        assertEquals("2.5MG", strength)
+        assertTrue(MedicationNameKey.matches("METOTREXATO 2,5 MG", "Metotrexato 2.5mg"))
+        assertFalse(MedicationNameKey.matches("METOTREXATO 2,5 MG", "METOTREXATO 25 MG"))
+    }
+
+    @Test
+    fun `no confunde gotas con gramos en vitamina d3`() {
+        val (brand, strength) = MedicationNameKey.brandAndStrength("VITAMINA D3 GOTAS")
+
+        assertEquals("VITAMINA D3 GOTAS", brand)
+        assertEquals(null, strength)
+        assertEquals("VITAMINA D3 GOTAS", MedicationNameKey.normalize("VITAMINA D3 GOTAS"))
+    }
 }

@@ -18,7 +18,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,6 +39,7 @@ import com.andres.pillremind.ui.components.settings.SettingsToggleItem
 import com.andres.pillremind.ui.screens.medication.ScheduleEditor
 import com.andres.pillremind.ui.screens.medication.ScheduleFormState
 import com.andres.pillremind.ui.screens.medication.ScheduleFormStateSaver
+import com.andres.pillremind.ui.screens.medication.parseDoseInput
 import com.andres.pillremind.ui.theme.AppSpacing
 import java.time.LocalTime
 
@@ -56,10 +56,10 @@ internal fun MedicationImportEditSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val unitOptions = stringArrayResource(R.array.medication_units).toList()
 
-    var name by remember(item.key) { mutableStateOf(item.name) }
-    var dose by remember(item.key) { mutableStateOf(item.doseText) }
-    var unit by remember(item.key) { mutableStateOf(item.unit) }
-    var chronic by remember(item.key) { mutableStateOf(item.isChronic) }
+    var name by rememberSaveable(item.key) { mutableStateOf(item.name) }
+    var dose by rememberSaveable(item.key) { mutableStateOf(item.doseText) }
+    var unit by rememberSaveable(item.key) { mutableStateOf(item.unit) }
+    var chronic by rememberSaveable(item.key) { mutableStateOf(item.isChronic) }
 
     val form = rememberSaveable(item.key, saver = ScheduleFormStateSaver) {
         ScheduleFormState().apply {
@@ -79,10 +79,9 @@ internal fun MedicationImportEditSheet(
         }
     }
 
-    val parsedDose = dose.replace(',', '.').toDoubleOrNull()
+    val parsedDose = parseDoseInput(dose)
     val canApply = name.isNotBlank() &&
             parsedDose != null &&
-            parsedDose > 0 &&
             unit.isNotBlank() &&
             form.isValid()
 

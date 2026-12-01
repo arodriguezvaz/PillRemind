@@ -13,16 +13,21 @@ import java.util.Locale
  */
 object MedicationNameKey {
 
+    private val combiningMarks = Regex("\\p{M}+")
+    private val decimalSeparator = Regex("(?<=\\d)[.,](?=\\d)")
+    private val nonKeyChars = Regex("[^A-Z0-9./%\\s]")
+    private val nonDecimalDot = Regex("(?<!\\d)\\.|\\.(?!\\d)")
+
     private val strength = Regex(
-        "\\d+(?:[.,]\\d+)?(?:\\s*/\\s*\\d+(?:[.,]\\d+)?)*\\s*" +
-            "(?:MG|MCG|G|ML|UI|%)",
+        "\\d+(?:\\.\\d+)?(?:\\s*/\\s*\\d+(?:\\.\\d+)?)*\\s*" +
+            "(?:MG|MCG|G(?![A-Z])|ML|UI|%)",
         RegexOption.IGNORE_CASE
     )
 
     private val spaces = Regex("\\s+")
-    private val numericUnitSpace = Regex("(\\d)\\s+(MG|MCG|G|ML|UI|%)")
+    private val numericUnitSpace = Regex("(\\d)\\s+(MG|MCG|G(?![A-Z])|ML|UI|%)")
     private val slashSpaces = Regex("\\s*/\\s*")
-    private val obsoleteSuffix = Regex("\\b(EFG|GENERICO|GENÉRICO)\\b")
+    private val obsoleteSuffix = Regex("\\b(EFG|GENERICO)\\b")
 
     /**
      * Normaliza un nombre para compararlo.
@@ -31,12 +36,14 @@ object MedicationNameKey {
         val withoutAccents = Normalizer.normalize(
             name.replace("µ", "mc").replace("μ", "mc"),
             Normalizer.Form.NFD
-        ).replace(Regex("\\p{M}+"), "")
+        ).replace(combiningMarks, "")
 
         return withoutAccents
             .uppercase(Locale.ROOT)
             .replace(obsoleteSuffix, " ")
-            .replace(Regex("[^A-Z0-9/%\\s]"), " ")
+            .replace(decimalSeparator, ".")
+            .replace(nonKeyChars, " ")
+            .replace(nonDecimalDot, " ")
             .replace(slashSpaces, "/")
             .replace(numericUnitSpace, "$1$2")
             .replace(spaces, " ")

@@ -96,39 +96,43 @@ sealed interface ScheduleRule {
  * @param date Fecha que se quiere comprobar.
  * @param startDate Fecha de inicio del medicamento, usada como ancla.
  */
-fun ScheduleRule.occursOn(date: LocalDate, startDate: LocalDate): Boolean = when (this) {
-    is ScheduleRule.Weekly -> date.dayOfWeek.toWeekDay() == day
+fun ScheduleRule.occursOn(date: LocalDate, startDate: LocalDate): Boolean {
+    if (date.isBefore(startDate)) return false
 
-    is ScheduleRule.EveryNDays -> {
-        val elapsedDays = ChronoUnit.DAYS.between(startDate, date)
-        elapsedDays >= 0 && intervalDays > 0 && elapsedDays % intervalDays == 0L
-    }
+    return when (this) {
+        is ScheduleRule.Weekly -> date.dayOfWeek.toWeekDay() == day
 
-    is ScheduleRule.MonthlyDay -> {
-        if (clampToLastDay) {
-            date.dayOfMonth == dayOfMonth.coerceAtMost(date.lengthOfMonth())
-        } else {
-            date.dayOfMonth == dayOfMonth
+        is ScheduleRule.EveryNDays -> {
+            val elapsedDays = ChronoUnit.DAYS.between(startDate, date)
+            intervalDays > 0 && elapsedDays % intervalDays == 0L
         }
-    }
 
-    is ScheduleRule.MonthlyWeekday -> {
-        if (date.dayOfWeek.toWeekDay() != day) {
-            false
-        } else if (occurrence == -1) {
-            date.plusWeeks(1).month != date.month
-        } else {
-            (date.dayOfMonth - 1) / 7 + 1 == occurrence
+        is ScheduleRule.MonthlyDay -> {
+            if (clampToLastDay) {
+                date.dayOfMonth == dayOfMonth.coerceAtMost(date.lengthOfMonth())
+            } else {
+                date.dayOfMonth == dayOfMonth
+            }
         }
-    }
 
-    is ScheduleRule.Cycle -> {
-        val cycleLength = onDays + offDays
-        val elapsedDays = ChronoUnit.DAYS.between(startDate, date)
-        elapsedDays >= 0 && cycleLength > 0 && elapsedDays % cycleLength < onDays
-    }
+        is ScheduleRule.MonthlyWeekday -> {
+            if (date.dayOfWeek.toWeekDay() != day) {
+                false
+            } else if (occurrence == -1) {
+                date.plusWeeks(1).month != date.month
+            } else {
+                (date.dayOfMonth - 1) / 7 + 1 == occurrence
+            }
+        }
 
-    ScheduleRule.Single -> date == startDate
+        is ScheduleRule.Cycle -> {
+            val cycleLength = onDays.toLong() + offDays.toLong()
+            val elapsedDays = ChronoUnit.DAYS.between(startDate, date)
+            cycleLength > 0L && elapsedDays % cycleLength < onDays.toLong()
+        }
+
+        ScheduleRule.Single -> date == startDate
+    }
 }
 
 /**
@@ -152,8 +156,8 @@ fun ScheduleRule.requireValid() {
             "La ocurrencia mensual debe estar entre 1 y 5, o ser -1 para el último"
         }
 
-        is ScheduleRule.Cycle -> require(onDays >= 1 && offDays >= 0) {
-            "El ciclo debe tener al menos un día de toma y ningún día negativo"
+        is ScheduleRule.Cycle -> require(onDays in 1..365 && offDays in 0..365) {
+            "El ciclo debe tener entre 1 y 365 días de toma y entre 0 y 365 días de descanso"
         }
 
         ScheduleRule.Single -> Unit
@@ -177,6 +181,11 @@ fun List<ScheduleRule>.nextOccurrences(
     if (isEmpty() || times.isEmpty() || count <= 0) return emptyList()
 
     val sortedTimes = times.distinct().sorted()
+    if (all { it is ScheduleRule.Single }) {
+        if (from.isAfter(startDate)) return emptyList()
+        return sortedTimes.take(count).map { time -> LocalDateTime.of(startDate, time) }
+    }
+
     val result = mutableListOf<LocalDateTime>()
     var date = maxOf(from, startDate)
     val limit = date.plusYears(2)
@@ -210,14 +219,16 @@ fun List<Schedule>.nextIntake(
     now: LocalDateTime = LocalDateTime.now()
 ): LocalDateTime? {
     if (isEmpty() || medication.deletedAt != null) return null
+    val today = now.toLocalDate()
+    if (medication.endDate != null && medication.endDate.isBefore(today)) return null
 
     return mapNotNull { schedule ->
         listOf(schedule.rule)
             .nextOccurrences(
                 startDate = medication.startDate,
                 times = listOf(schedule.time),
-                from = now.toLocalDate(),
-                count = 5,
+                from = today,
+                count = 2,
             )
             .firstOrNull { candidate ->
                 candidate.isAfter(now) &&

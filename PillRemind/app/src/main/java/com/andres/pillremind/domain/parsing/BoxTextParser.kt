@@ -31,16 +31,11 @@ data class BoxFields(
 object BoxTextParser {
 
     private val noise = Regex(
-        "(?i)\\b(lote|lot|exp|cad|cn|pc|sn|prospecto|vía|via|fabric|registro|" +
+        "(?i)(?:\\b(?:lote|lot|exp|cad|cn|pc|sn|prospecto|vía|via|fabric|registro|" +
             "certificado|dirección|direccion|tel|farmacéutico|farmaceutico|" +
-            "laboratorio|S\\.?A\\.?|EFG|ORGANON|SIDUS|SANDOZ|NOVARTIS|STADA|" +
-            "ASTRAZENECA|CINFA|NORMON|conservar|agitar|leer|medicamento)\\b"
-    )
-
-    private val strength = Regex(
-        "(?i)(\\d{1,4}(?:[.,]\\d+)?)\\s*" +
-            "(mg|g|mcg|µg|μg|microgramos?|miligramos?|mililitros?|ml|ui|%)" +
-            "(?![a-záéíóúüñ])"
+            "laboratorio|EFG|ORGANON|SIDUS|SANDOZ|NOVARTIS|STADA|" +
+            "ASTRAZENECA|CINFA|NORMON|conservar|agitar|leer|medicamento)\\b|" +
+            "\\bS\\.?A\\.?(?!\\w))"
     )
 
     private val intake = Regex(
@@ -57,9 +52,27 @@ object BoxTextParser {
             "horas?|d[ií]as?|v[ií]a|antes|despu[eé]s)\\b"
     )
 
+    /**
+     * Expresiones que preceden al tamaño del envase y descartan que el número
+     * siguiente sea una toma, aunque en la misma línea haya texto de pauta.
+     */
+    private val packSizePrefix = Regex(
+        "(?i)(?:envase\\s+(?:con|de)|caja\\s+(?:con|de)|contiene|" +
+            "frasco\\s+(?:con|de)|bl[ií]ster(?:es)?\\s+(?:con|de)|" +
+            "estuche\\s+(?:con|de)|tubo\\s+(?:con|de)|bolsa\\s+(?:con|de))\\s*$"
+    )
+
+    private val sobreForm = Regex(
+        "(?i)\\bsobres?\\b(?!\\s+(?:la|el|los|las|un|una|su|sus|piel|mucosas?|heridas?|zonas?|ojos?)\\b)"
+    )
+
+    private val whitespace = Regex("\\s+")
+
+    private val trailingNamePunctuation = Regex("[\\s\\d().,\\-'\"’‘“”´`*+;:!?]+$")
+
     private val countableFormUnits = setOf(
         "comprimidos", "cápsulas", "sobres", "parches", "supositorios",
-        "inyecciones", "viales", "ampollas"
+        "inyecciones", "viales", "ampollas", "puffs", "pulverizaciones"
     )
 
     /**
@@ -110,7 +123,9 @@ object BoxTextParser {
         val usefulText = useful.map { it.text }
 
         val strengthMatches = useful.flatMap { line ->
-            strength.findAll(line.text).map { match -> StrengthMatch(match, line) }.toList()
+            DoseUnitNormalizer.strengthRegex.findAll(line.text)
+                .map { match -> StrengthMatch(match, line) }
+                .toList()
         }
         val concentration = strengthMatches.firstOrNull {
             !isMillilitre(it.match.groupValues[2])
@@ -125,16 +140,12 @@ object BoxTextParser {
             ?.let { formatPresentation(it.match) }
 
         val formLine = formWords.firstNotNullOfOrNull { word ->
-            usefulText.firstOrNull { line -> line.contains(word, true) }
+            usefulText.firstOrNull { line -> matchesFormWord(line, word) }
         }
         val form = formLine?.let(::canonicalForm)
 
-        val intakeMatches = useful.mapNotNull { line ->
-            intake.find(line.text)?.let { match -> match to line }
-        }
-        val explicitIntakeMatch = intakeMatches.firstOrNull { (match, line) ->
-            val unit = mapIntakeUnit(match.groupValues[2])
-            unit !in countableFormUnits || intakeContext.containsMatchIn(line.text)
+        val explicitIntakeMatch = useful.firstNotNullOfOrNull { line ->
+            findExplicitIntakeOnLine(line.text)?.let { match -> match to line }
         }
         val explicitIntake = explicitIntakeMatch?.first?.let {
             it.groupValues[1] to mapIntakeUnit(it.groupValues[2])
@@ -163,8 +174,10 @@ object BoxTextParser {
             name = nameGuess.name,
             nameCandidates = nameGuess.candidates,
             nameConfident = nameGuess.confident,
-            strengthDoseText = strengthMatch?.groupValues?.get(1),
-            strengthUnit = strengthMatch?.groupValues?.get(2)?.let(::normalizeUnit),
+            strengthDoseText = strengthMatch?.groupValues?.get(1)
+                ?.let(DoseUnitNormalizer::normalizeNumber),
+            strengthUnit = strengthMatch?.groupValues?.get(2)
+                ?.let(DoseUnitNormalizer::normalizeUnit),
             strengthText = when {
                 strengthMatch == null -> null
                 strengthLine?.contains('/') == true -> {
@@ -217,7 +230,7 @@ object BoxTextParser {
         if (line.length > 80) return true
         if (noise.containsMatchIn(line)) return true
         if (line.count(Char::isDigit) > line.length / 2 &&
-            !strength.containsMatchIn(line)
+            !DoseUnitNormalizer.strengthRegex.containsMatchIn(line)
         ) {
             return true
         }
@@ -229,6 +242,46 @@ object BoxTextParser {
         }
         return false
     }
+
+    /**
+     * Busca una toma explícita en [line], descartando los recuentos precedidos
+     * por texto de tamaño de envase y eligiendo el más cercano al contexto de
+     * posología cuando aparecen varios en la misma línea.
+     */
+    private fun findExplicitIntakeOnLine(line: String): MatchResult? {
+        val contexts = intakeContext.findAll(line).toList()
+        val hasContext = contexts.isNotEmpty()
+
+        val candidates = intake.findAll(line)
+            .filter { match ->
+                val prefix = line.substring(0, match.range.first)
+                if (packSizePrefix.containsMatchIn(prefix)) return@filter false
+                val unit = mapIntakeUnit(match.groupValues[2])
+                unit !in countableFormUnits || hasContext
+            }
+            .toList()
+
+        if (candidates.isEmpty()) return null
+        if (!hasContext || candidates.size == 1) return candidates.first()
+
+        return candidates.minByOrNull { distanceToContext(it, contexts) }
+    }
+
+    private fun distanceToContext(match: MatchResult, contexts: List<MatchResult>): Int =
+        contexts.minOf { ctx ->
+            when {
+                match.range.last < ctx.range.first -> ctx.range.first - match.range.last
+                ctx.range.last < match.range.first -> match.range.first - ctx.range.last
+                else -> 0
+            }
+        }
+
+    private fun matchesFormWord(line: String, word: String): Boolean =
+        if (word == "sobre") {
+            sobreForm.containsMatchIn(line)
+        } else {
+            line.contains(word, ignoreCase = true)
+        }
 
     /**
      * Elige el nombre y calcula si hay suficiente confianza para rellenarlo.
@@ -254,7 +307,7 @@ object BoxTextParser {
                 text.count(Char::isWhitespace) <= 4 &&
                 !isGenericNameLine(text) &&
                 strengthValues.none { text.contains(it, true) } &&
-                formWords.none { text.contains(it, true) } &&
+                formWords.none { matchesFormWord(text, it) } &&
                 (intakeMatch == null || !text.contains(intakeMatch.value, true))
         }
 
@@ -266,7 +319,7 @@ object BoxTextParser {
                 ?.takeIf { text ->
                     text.length in 3..40 &&
                         text.any(Char::isLetter) &&
-                        formWords.none { text.contains(it, true) }
+                        formWords.none { matchesFormWord(text, it) }
                 }
                 ?.let(::cleanName)
                 ?.takeIf { it.isNotBlank() }
@@ -363,7 +416,7 @@ object BoxTextParser {
 
     private fun isGenericNameLine(text: String): Boolean {
         val words = text
-            .split(Regex("\\s+"))
+            .split(whitespace)
             .map { it.trim(' ', ',', '.', '-', '®').uppercase() }
             .filter { it.isNotBlank() }
         return words.isNotEmpty() && words.all { it in genericNameWords }
@@ -377,12 +430,12 @@ object BoxTextParser {
     private fun cleanName(line: String): String =
         line
             .replace("®", "")
-            .replace(Regex("[\\s\\d().,\\-'\"’‘“”´`*+;:!?]+$"), "")
+            .replace(trailingNamePunctuation, "")
             .trim()
 
     private fun formatPresentation(match: MatchResult): String {
-        val dose = match.groupValues[1]
-        val unit = normalizeUnit(match.groupValues[2]) ?: match.groupValues[2]
+        val dose = DoseUnitNormalizer.normalizeNumber(match.groupValues[1])
+        val unit = DoseUnitNormalizer.normalizeUnit(match.groupValues[2]) ?: match.groupValues[2]
         return "$dose $unit"
     }
 
@@ -390,11 +443,11 @@ object BoxTextParser {
         unit.lowercase() in setOf("ml", "mililitros", "mililitro")
 
     private fun canonicalForm(line: String): String = when {
+        line.contains("pulveriz", true) -> "pulverización"
         line.contains("comprim", true) -> "comprimidos"
         line.contains("cápsul", true) || line.contains("capsul", true) -> "cápsulas"
-        line.contains("sobre", true) -> "sobres"
+        sobreForm.containsMatchIn(line) -> "sobres"
         line.contains("parche", true) -> "parches"
-        line.contains("pulveriz", true) -> "pulverización"
         line.contains("supositor", true) -> "supositorios"
         line.contains("inyect", true) -> "inyecciones"
         line.contains("gota", true) -> "gotas"
@@ -420,16 +473,6 @@ object BoxTextParser {
         raw.startsWith("vial", true) -> "viales"
         raw.startsWith("ampolla", true) -> "ampollas"
         else -> "dosis"
-    }
-
-    private fun normalizeUnit(raw: String): String? = when (raw.lowercase()) {
-        "mg", "miligramos", "miligramo" -> "mg"
-        "g", "gramos", "gramo" -> "g"
-        "mcg", "µg", "μg", "microgramos", "microgramo" -> "mcg"
-        "ml", "mililitros", "mililitro" -> "ml"
-        "ui" -> "UI"
-        "%" -> "%"
-        else -> null
     }
 
     private data class CandidateLine(

@@ -12,9 +12,9 @@ import com.andres.pillremind.domain.code.MedicineCodeParser
 object CnParser {
 
     private val labeled = Regex(
-        "(?i)\\bC\\.?\\s*N\\.?\\s*[:.]?\\s*(\\d{6})(?:[.\\s-]?(\\d))?"
+        "(?i)\\bC\\.?\\s*N\\.?\\s*[:.]?\\s*(\\d{6})(?:[.\\s-]?(\\d))?(?!\\d)"
     )
-    private val dotted = Regex("(?i)\\b(\\d{6})[.\\s-](\\d)\\b")
+    private val dotted = Regex("(?i)\\b(\\d{6})[.\\s-](\\d)(?!\\d)")
     private val sevenDigits = Regex("\\b(\\d{7})\\b")
     private val sixDigits = Regex("\\b(\\d{6})\\b")
 
