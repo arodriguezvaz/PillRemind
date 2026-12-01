@@ -1,8 +1,10 @@
 package com.andres.pillremind.data.repository
 
+import androidx.room.withTransaction
 import com.andres.pillremind.data.local.dao.IntakeDao
 import com.andres.pillremind.data.local.dao.MedicationDao
 import com.andres.pillremind.data.local.dao.ScheduleDao
+import com.andres.pillremind.data.local.database.AppDatabase
 import com.andres.pillremind.data.local.entity.IntakeEntity
 import com.andres.pillremind.data.local.entity.MedicationEntity
 import com.andres.pillremind.data.local.entity.ScheduleEntity
@@ -15,10 +17,14 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.slot
+import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -36,6 +42,7 @@ import java.time.LocalTime
  */
 class IntakeRepositoryImplTest {
 
+    private lateinit var database: AppDatabase
     private lateinit var intakeDao: IntakeDao
     private lateinit var scheduleDao: ScheduleDao
     private lateinit var medicationDao: MedicationDao
@@ -49,11 +56,19 @@ class IntakeRepositoryImplTest {
 
     @Before
     fun setUp() {
+        database = mockk()
+        mockkStatic("androidx.room.RoomDatabaseKt")
+        val transactionSlot = slot<suspend () -> Any?>()
+        coEvery { database.withTransaction(capture(transactionSlot)) } coAnswers {
+            transactionSlot.captured.invoke()
+        }
+
         intakeDao = mockk()
         scheduleDao = mockk()
         medicationDao = mockk()
         sessionManager = mockk(relaxed = true)
         repository = IntakeRepositoryImpl(
+            database = database,
             intakeDao = intakeDao,
             scheduleDao = scheduleDao,
             medicationDao = medicationDao,
@@ -80,6 +95,11 @@ class IntakeRepositoryImplTest {
         )
     }
 
+    @After
+    fun tearDown() {
+        unmockkStatic("androidx.room.RoomDatabaseKt")
+    }
+
     @Test
     fun `createIntakes devuelve el ID real de una toma ya existente`() = runTest {
         coEvery { intakeDao.insertIntakes(any()) } returns listOf(-1L)
@@ -104,6 +124,81 @@ class IntakeRepositoryImplTest {
         assertEquals("Ibuprofeno", result.single().medicationNameSnapshot)
         assertEquals(600.0, result.single().doseSnapshot, 0.0)
         assertEquals("mg", result.single().unitSnapshot)
+    }
+
+    @Test
+    fun `createIntakes deduplica tomas con mismo medicamento y hora preservando la primera`() = runTest {
+        coEvery { scheduleDao.getAllSchedulesOnce() } returns listOf(
+            ScheduleEntity(
+                id = 10,
+                medicationId = 20,
+                weekDay = WeekDay.FRIDAY,
+                time = time
+            ),
+            ScheduleEntity(
+                id = 11,
+                medicationId = 20,
+                weekDay = WeekDay.FRIDAY,
+                time = time
+            )
+        )
+        val insertedSlot = slot<List<IntakeEntity>>()
+        coEvery { intakeDao.insertIntakes(capture(insertedSlot)) } returns listOf(7L)
+
+        val result = repository.createIntakes(date, date)
+
+        assertEquals(1, insertedSlot.captured.size)
+        assertEquals(10, insertedSlot.captured.single().scheduleId)
+        assertEquals(1, result.size)
+        assertEquals(7, result.single().id)
+        assertEquals(10, result.single().scheduleId)
+    }
+
+    @Test
+    fun `createIntakes filtra tomas cuyo ID no se pudo resolver tras -1`() = runTest {
+        coEvery { intakeDao.insertIntakes(any()) } returns listOf(-1L)
+        coEvery { intakeDao.getIntakesBetween(any(), any()) } returns emptyList()
+
+        val result = repository.createIntakes(date, date)
+
+        assertTrue(result.isEmpty())
+    }
+
+    @Test
+    fun `createIntakes divide las consultas de medicamentos en bloques de 500`() = runTest {
+        val totalMeds = 505
+        coEvery { scheduleDao.getAllSchedulesOnce() } returns (1..totalMeds).map { medId ->
+            ScheduleEntity(
+                id = medId,
+                medicationId = medId,
+                weekDay = WeekDay.FRIDAY,
+                time = time
+            )
+        }
+        val requestedChunks = mutableListOf<List<Int>>()
+        coEvery { medicationDao.getMedicationsByIdsOnce(any()) } answers {
+            val chunk = firstArg<List<Int>>()
+            requestedChunks += chunk
+            chunk.map { medId ->
+                MedicationEntity(
+                    id = medId,
+                    profileId = 1,
+                    name = "Med $medId",
+                    dose = 100.0,
+                    unit = "mg",
+                    startDate = date.minusDays(1)
+                )
+            }
+        }
+        coEvery { intakeDao.insertIntakes(any()) } answers {
+            val entities = firstArg<List<IntakeEntity>>()
+            entities.indices.map { (it + 1).toLong() }
+        }
+
+        val result = repository.createIntakes(date, date)
+
+        assertEquals(totalMeds, result.size)
+        assertEquals(listOf(500, 5), requestedChunks.map { it.size })
     }
 
     @Test

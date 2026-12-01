@@ -49,23 +49,48 @@ class AlarmScheduler @Inject constructor(
         val canScheduleExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             alarmManager.canScheduleExactAlarms()
 
-        if (canScheduleExact) {
-            // Programa la alarma exacta, incluso en modo ahorro de energía.
-            alarmManager.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                triggerAtMillis,
-                pendingIntent
-            )
-        } else {
-            // Fallback: la alarma puede retrasarse, pero el recordatorio no se pierde.
+        try {
+            if (canScheduleExact) {
+                try {
+                    // Programa la alarma exacta, incluso en modo ahorro de energía.
+                    alarmManager.setExactAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP,
+                        triggerAtMillis,
+                        pendingIntent
+                    )
+                } catch (e: SecurityException) {
+                    // Si el permiso se revocó entre la comprobación y la llamada,
+                    // se degrada a alarma inexacta para no perder el aviso.
+                    Log.w(
+                        "AlarmScheduler",
+                        "Permiso de alarmas exactas revocado; se programa alarma inexacta para intake $intakeId",
+                        e
+                    )
+                    alarmManager.setAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP,
+                        triggerAtMillis,
+                        pendingIntent
+                    )
+                }
+            } else {
+                // Fallback: la alarma puede retrasarse, pero el recordatorio no se pierde.
+                Log.w(
+                    "AlarmScheduler",
+                    "Sin permiso de alarmas exactas; se programa alarma inexacta para intake $intakeId"
+                )
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerAtMillis,
+                    pendingIntent
+                )
+            }
+        } catch (e: IllegalStateException) {
+            // Android impone un límite de 500 alarmas activas por UID; se registra
+            // el aviso sin abortar la programación del resto de recordatorios.
             Log.w(
                 "AlarmScheduler",
-                "Sin permiso de alarmas exactas; se programa alarma inexacta para intake $intakeId"
-            )
-            alarmManager.setAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                triggerAtMillis,
-                pendingIntent
+                "Límite de alarmas del sistema alcanzado; no se pudo programar intake $intakeId",
+                e
             )
         }
     }
@@ -82,6 +107,9 @@ class AlarmScheduler @Inject constructor(
             intent,
             PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
         )
-        pendingIntent?.let { alarmManager.cancel(it) }
+        pendingIntent?.let {
+            alarmManager.cancel(it)
+            it.cancel()
+        }
     }
 }
