@@ -130,8 +130,6 @@ dependencies {
     ksp(libs.androidx.hilt.compiler)
     //COIL
     implementation(libs.coil.compose)
-    // Lector de códigos para el benchmark de la fase 0. Solo en debug: usa el
-    // modelo de Google Play Services y añade ~200 KB al APK.
     // El lector de códigos forma parte del flujo de escaneo.
     implementation(libs.mlkit.barcode.scanning)
     // OCR de envases y del CN: forma parte de la app.
@@ -139,7 +137,6 @@ dependencies {
     // Extracción de texto de la hoja de medicación en PDF.
     implementation(libs.pdfbox.android)
     //TESTING
-//TESTING
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
