@@ -4,6 +4,7 @@ import com.andres.pillremind.domain.model.CimaMedication
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -27,7 +28,8 @@ class CimaDataSource @Inject constructor() {
      * @throws IOException Si la API responde con un error distinto de 204/404.
      */
     suspend fun findByCn(cn: String): CimaMedication? = withContext(Dispatchers.IO) {
-        val connection = (URL("$BASE_URL?cn=$cn").openConnection() as HttpURLConnection).apply {
+        val encodedCn = URLEncoder.encode(cn, "UTF-8")
+        val connection = (URL("$BASE_URL?cn=$encodedCn").openConnection() as HttpURLConnection).apply {
             connectTimeout = TIMEOUT_MS
             readTimeout = TIMEOUT_MS
             requestMethod = "GET"
@@ -41,16 +43,9 @@ class CimaDataSource @Inject constructor() {
                 HttpURLConnection.HTTP_NO_CONTENT,
                 HttpURLConnection.HTTP_NOT_FOUND -> null
 
-                HttpURLConnection.HTTP_OK -> connection.inputStream
-                    .bufferedReader()
-                    .use { it.readText() }
-                    .let { body ->
-                        if (body.isBlank() || body.length > MAX_BODY_CHARS) {
-                            null
-                        } else {
-                            parse(body, cn)
-                        }
-                    }
+                HttpURLConnection.HTTP_OK -> readBoundedUtf8(connection.inputStream, MAX_BODY_CHARS)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { body -> parse(body, cn) }
 
                 else -> throw IOException("HTTP $code")
             }

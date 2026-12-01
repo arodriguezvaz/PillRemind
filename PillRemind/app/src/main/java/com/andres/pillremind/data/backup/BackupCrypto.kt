@@ -108,12 +108,17 @@ object BackupCrypto {
         output.write(salt)
         output.write(iv)
 
-        val cipher = Cipher.getInstance(CIPHER_ALGORITHM).apply {
-            init(
-                Cipher.ENCRYPT_MODE,
-                SecretKeySpec(deriveKey(password, salt), KEY_ALGORITHM),
-                GCMParameterSpec(TAG_BITS, iv)
-            )
+        val keyBytes = deriveKey(password, salt)
+        val cipher = try {
+            Cipher.getInstance(CIPHER_ALGORITHM).apply {
+                init(
+                    Cipher.ENCRYPT_MODE,
+                    SecretKeySpec(keyBytes, KEY_ALGORITHM),
+                    GCMParameterSpec(TAG_BITS, iv)
+                )
+            }
+        } finally {
+            keyBytes.fill(0)
         }
         return CipherOutputStream(output, cipher)
     }
@@ -128,12 +133,17 @@ object BackupCrypto {
         val salt = readFully(input, SALT_SIZE)
         val iv = readFully(input, IV_SIZE)
 
-        val cipher = Cipher.getInstance(CIPHER_ALGORITHM).apply {
-            init(
-                Cipher.DECRYPT_MODE,
-                SecretKeySpec(deriveKey(password, salt), KEY_ALGORITHM),
-                GCMParameterSpec(TAG_BITS, iv)
-            )
+        val keyBytes = deriveKey(password, salt)
+        val cipher = try {
+            Cipher.getInstance(CIPHER_ALGORITHM).apply {
+                init(
+                    Cipher.DECRYPT_MODE,
+                    SecretKeySpec(keyBytes, KEY_ALGORITHM),
+                    GCMParameterSpec(TAG_BITS, iv)
+                )
+            }
+        } finally {
+            keyBytes.fill(0)
         }
         return CipherInputStream(input, cipher)
     }

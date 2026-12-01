@@ -151,6 +151,48 @@ class AdherencePdfGeneratorTest {
         assertContains(text, "No hay tomas sin registrar en este periodo.")
     }
 
+    @Test
+    fun `no falla con caracteres de control C0 ni DEL`() {
+        val intakes = listOf(
+            intake(
+                id = 1,
+                medicationName = "Ibuprofeno\u0000\u0007\u001B\u007F",
+                scheduledAt = now.minusDays(1).withHour(9).withMinute(0),
+                takenAt = now.minusDays(1).withHour(9).withMinute(5)
+            )
+        )
+
+        val text = textOf(generate(report("Ana\u0000\u000B\u007F", intakes)))
+
+        assertContains(text, "Perfil: Ana")
+        assertContains(text, "Ibuprofeno")
+    }
+
+    @Test
+    fun `trunca nombres y dosis muy largos con puntos suspensivos`() {
+        val longName = "Medicamento con denominación extremadamente larga para comprobar " +
+            "que nunca desborda la columna de tomas del informe de adherencia"
+        val longProfile = "Perfil con un nombre extraordinariamente largo ".repeat(5).trim()
+        val intakes = listOf(
+            StatisticsIntake(
+                intakeId = 1,
+                medicationId = 1,
+                scheduledAt = now.minusDays(1).withHour(9).withMinute(0),
+                takenAt = now.minusDays(1).withHour(9).withMinute(5),
+                medicationName = longName,
+                dose = 500.0,
+                unit = "comprimidos recubiertos gastrorresistentes de liberación prolongada",
+                imageUrl = null,
+                isArchived = true
+            )
+        )
+
+        val text = textOf(generate(report(longProfile, intakes)))
+
+        assertContains(text, "...")
+        assertContains(text, "100%")
+    }
+
     private fun report(profileName: String, intakes: List<StatisticsIntake>): AdherencePdfReport =
         AdherencePdfReport(
             profileName = profileName,
