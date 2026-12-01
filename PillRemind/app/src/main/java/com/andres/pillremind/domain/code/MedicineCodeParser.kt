@@ -46,7 +46,10 @@ object MedicineCodeParser {
         if (value.isEmpty()) return null
 
         // GTIN sin el AI 01: algunos lectores devuelven solo los dígitos.
-        if (value.length >= 14 && value.startsWith(NTIN_PREFIX)) {
+        if (value.length >= 14 &&
+            value.startsWith(NTIN_PREFIX) &&
+            value.all(Char::isDigit)
+        ) {
             return value.substring(7, 13)
         }
 

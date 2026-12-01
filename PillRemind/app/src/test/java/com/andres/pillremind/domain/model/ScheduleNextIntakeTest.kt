@@ -84,6 +84,34 @@ class ScheduleNextIntakeTest {
         assertNull(emptyList<Schedule>().nextIntake(medication))
     }
 
+    @Test
+    fun `devuelve null de inmediato si el tratamiento ya ha finalizado`() {
+        val schedules = listOf(schedule(ScheduleRule.EveryNDays(1), LocalTime.of(9, 0)))
+
+        val next = schedules.nextIntake(
+            medication.copy(endDate = monday.minusDays(1)),
+            LocalDateTime.of(monday, LocalTime.of(8, 0)),
+        )
+
+        assertNull(next)
+    }
+
+    @Test
+    fun `single devuelve la toma unica solo si aun no ha pasado`() {
+        val schedules = listOf(schedule(ScheduleRule.Single, LocalTime.of(9, 0)))
+
+        assertEquals(
+            LocalDateTime.of(monday, LocalTime.of(9, 0)),
+            schedules.nextIntake(medication, LocalDateTime.of(monday, LocalTime.of(8, 0)))
+        )
+        assertNull(
+            schedules.nextIntake(medication, LocalDateTime.of(monday, LocalTime.of(10, 0)))
+        )
+        assertNull(
+            schedules.nextIntake(medication, LocalDateTime.of(monday.plusDays(1), LocalTime.of(8, 0)))
+        )
+    }
+
     private fun schedule(rule: ScheduleRule, time: LocalTime) = Schedule(
         medicationId = medication.id,
         rule = rule,
