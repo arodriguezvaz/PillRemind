@@ -4,6 +4,7 @@ import android.content.Intent
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
@@ -52,8 +53,22 @@ class BootRescheduleHandlerTest {
     }
 
     @Test
-    fun `ignora acciones que no requieren reprogramacion`() = runTest {
+    fun `reprograma al cambiar la zona horaria`() = runTest {
+        handler.handle(Intent.ACTION_TIMEZONE_CHANGED)
+
+        coVerify(exactly = 1) { reminderScheduler.generateWindow(any(), any()) }
+    }
+
+    @Test
+    fun `reprograma al cambiar la hora del dispositivo`() = runTest {
         handler.handle(Intent.ACTION_TIME_CHANGED)
+
+        coVerify(exactly = 1) { reminderScheduler.generateWindow(any(), any()) }
+    }
+
+    @Test
+    fun `ignora acciones que no requieren reprogramacion`() = runTest {
+        handler.handle(Intent.ACTION_BATTERY_LOW)
         handler.handle(null)
 
         coVerify(exactly = 0) { reminderScheduler.generateWindow(any(), any()) }
@@ -66,5 +81,13 @@ class BootRescheduleHandlerTest {
         handler.handle(Intent.ACTION_BOOT_COMPLETED)
 
         coVerify(exactly = 1) { reminderScheduler.generateWindow(any(), any()) }
+    }
+
+    @Test(expected = CancellationException::class)
+    fun `propaga CancellationException`() = runTest {
+        coEvery { reminderScheduler.generateWindow(any(), any()) } throws
+            CancellationException("cancelado")
+
+        handler.handle(Intent.ACTION_BOOT_COMPLETED)
     }
 }

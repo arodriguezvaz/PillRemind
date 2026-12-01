@@ -1,12 +1,13 @@
 package com.andres.pillremind.notifications
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
-import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -20,6 +21,7 @@ import com.andres.pillremind.domain.repository.ProfileRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 
 /**
  * Procesa las alarmas programadas y muestra las notificaciones de recordatorio
@@ -63,30 +65,46 @@ class AlarmNotificationHandler @Inject constructor(
                 }
 
                 // Muestra la notificación únicamente si el medicamento sigue
-                // activo, el perfil existe y el permiso ha sido concedido.
+                // activo, el perfil existe y las notificaciones están habilitadas.
                 if (medication != null && medication.deletedAt == null && profile != null &&
-                    ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.POST_NOTIFICATIONS
-                    ) == PackageManager.PERMISSION_GRANTED
+                    canPostNotifications()
                 ) {
                     showNotification(intake, medication, profile.name)
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e("AlarmReceiver", "Error procesando la alarma de la toma $intakeId", e)
         } finally {
             // Una alarma disparada también repone la ventana rodante. Así, aunque
             // el worker diario se retrase o falle, los próximos días siguen cubiertos.
-            runCatching { reminderScheduler.generateWindow() }
-                .onFailure {
-                    Log.e(
-                        "AlarmReceiver",
-                        "No se pudo refrescar la ventana de recordatorios",
-                        it
-                    )
-                }
+            try {
+                reminderScheduler.generateWindow()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(
+                    "AlarmReceiver",
+                    "No se pudo refrescar la ventana de recordatorios",
+                    e
+                )
+            }
         }
+    }
+
+    /**
+     * Comprueba si la app puede publicar notificaciones según la versión de Android.
+     */
+    private fun canPostNotifications(): Boolean {
+        val notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return notificationsEnabled
+        }
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED && notificationsEnabled
     }
 
     /**
@@ -101,7 +119,8 @@ class AlarmNotificationHandler @Inject constructor(
      * @param medication Medicamento que debe tomarse.
      * @param profileName Nombre del perfil al que pertenece el tratamiento.
      */
-    @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
+    // canPostNotifications() ya valida POST_NOTIFICATIONS en API 33+ y areNotificationsEnabled() en todas.
+    @SuppressLint("MissingPermission")
     private fun showNotification(
         intake: Intake,
         medication: Medication,

@@ -1,8 +1,10 @@
 package com.andres.pillremind.data.repository
 
+import androidx.room.withTransaction
 import com.andres.pillremind.data.local.dao.IntakeDao
 import com.andres.pillremind.data.local.dao.MedicationDao
 import com.andres.pillremind.data.local.dao.ScheduleDao
+import com.andres.pillremind.data.local.database.AppDatabase
 import com.andres.pillremind.data.local.session.SessionManager
 import com.andres.pillremind.data.mapper.toDomain
 import com.andres.pillremind.data.mapper.toEntity
@@ -20,6 +22,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 
 class IntakeRepositoryImpl @Inject constructor(
+    private val database: AppDatabase,
     private val intakeDao: IntakeDao,
     private val scheduleDao: ScheduleDao,
     private val medicationDao: MedicationDao,
@@ -27,62 +30,74 @@ class IntakeRepositoryImpl @Inject constructor(
 ) :
     IntakeRepository {
 
+    companion object {
+        private const val MEDICATION_IDS_CHUNK_SIZE = 500
+    }
+
     /**
      * Genera e inserta en la base de datos las tomas programadas dentro
+     * del rango indicado de forma atómica.
      */
-    override suspend fun createIntakes(desde: LocalDate, hasta: LocalDate): List<Intake> {
-        // Carga los horarios y los medicamentos una sola vez para evitar
-        // consultas repetidas por cada día y por cada horario.
-        val horarios = scheduleDao.getAllSchedulesOnce().map { it.toDomain() }
-        if (horarios.isEmpty()) return emptyList()
+    override suspend fun createIntakes(desde: LocalDate, hasta: LocalDate): List<Intake> =
+        database.withTransaction {
+            // Carga los horarios y los medicamentos una sola vez para evitar
+            // consultas repetidas por cada día y por cada horario.
+            val horarios = scheduleDao.getAllSchedulesOnce().map { it.toDomain() }
+            if (horarios.isEmpty()) return@withTransaction emptyList()
 
-        val medicamentos = medicationDao
-            .getMedicationsByIdsOnce(horarios.map { it.medicationId }.distinct())
-            .associateBy { it.id }
+            val medicamentos = horarios
+                .map { it.medicationId }
+                .distinct()
+                .chunked(MEDICATION_IDS_CHUNK_SIZE)
+                .flatMap { chunk -> medicationDao.getMedicationsByIdsOnce(chunk) }
+                .associateBy { it.id }
 
-        val tomasAInsertar = mutableListOf<Intake>()
+            val tomasAInsertar = mutableListOf<Intake>()
 
-        var dia = desde
-        while (!dia.isAfter(hasta)) {
-            for (horario in horarios) {
-                val med = medicamentos[horario.medicationId] ?: continue
-                if (med.deletedAt != null) continue
-                if (med.startDate > dia) continue
-                if (med.endDate != null && med.endDate < dia) continue
-                if (!horario.rule.occursOn(dia, med.startDate)) continue
+            var dia = desde
+            while (!dia.isAfter(hasta)) {
+                for (horario in horarios) {
+                    val med = medicamentos[horario.medicationId] ?: continue
+                    if (med.deletedAt != null) continue
+                    if (med.startDate > dia) continue
+                    if (med.endDate != null && med.endDate < dia) continue
+                    if (!horario.rule.occursOn(dia, med.startDate)) continue
 
-                tomasAInsertar += Intake(
-                    medicationId = med.id,
-                    scheduleId = horario.id,
-                    scheduledAt = LocalDateTime.of(dia, horario.time),
-                    medicationNameSnapshot = med.name,
-                    doseSnapshot = med.dose,
-                    unitSnapshot = med.unit
-                )
+                    tomasAInsertar += Intake(
+                        medicationId = med.id,
+                        scheduleId = horario.id,
+                        scheduledAt = LocalDateTime.of(dia, horario.time),
+                        medicationNameSnapshot = med.name,
+                        doseSnapshot = med.dose,
+                        unitSnapshot = med.unit
+                    )
+                }
+                dia = dia.plusDays(1)
             }
-            dia = dia.plusDays(1)
-        }
-        // Inserta las tomas. Room devuelve -1 para las que ya existían por la
-        // restricción UNIQUE, así que después se consultan sus IDs reales.
-        if (tomasAInsertar.isEmpty()) return emptyList()
 
-        val ids = intakeDao.insertIntakes(tomasAInsertar.map { it.toEntity() })
-        // Solo hace falta recuperar IDs si alguna toma ya existía.
-        val existentes = if (ids.any { it == -1L }) {
-            intakeDao.getIntakesBetween(
-                desde.atStartOfDay(),
-                hasta.atTime(LocalTime.MAX)
-            ).associateBy { it.medicationId to it.scheduledAt }
-        } else {
-            emptyMap()
-        }
+            // Elimina posibles duplicados en el mismo lote preservando la primera ocurrencia.
+            val tomasUnicas = tomasAInsertar.distinctBy { it.medicationId to it.scheduledAt }
+            // Inserta las tomas. Room devuelve -1 para las que ya existían por la
+            // restricción UNIQUE, así que después se consultan sus IDs reales.
+            if (tomasUnicas.isEmpty()) return@withTransaction emptyList()
 
-        return tomasAInsertar.mapIndexed { index, intake ->
-            val id = existentes[intake.medicationId to intake.scheduledAt]?.id
-                ?: ids[index].toInt()
-            intake.copy(id = id)
+            val ids = intakeDao.insertIntakes(tomasUnicas.map { it.toEntity() })
+            // Solo hace falta recuperar IDs si alguna toma ya existía.
+            val existentes = if (ids.any { it == -1L }) {
+                intakeDao.getIntakesBetween(
+                    desde.atStartOfDay(),
+                    hasta.atTime(LocalTime.MAX)
+                ).associateBy { it.medicationId to it.scheduledAt }
+            } else {
+                emptyMap()
+            }
+
+            tomasUnicas.mapIndexedNotNull { index, intake ->
+                val resolvedId = existentes[intake.medicationId to intake.scheduledAt]?.id
+                    ?: ids.getOrNull(index)?.toInt()?.takeIf { it > 0 }
+                resolvedId?.let { intake.copy(id = it) }
+            }
         }
-    }
 
     override suspend fun markTaken(intakeId: Int, takenAt: LocalDateTime?) {
         intakeDao.markTaken(intakeId, takenAt, LocalDateTime.now())

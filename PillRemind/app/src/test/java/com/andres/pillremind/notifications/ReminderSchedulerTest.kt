@@ -8,11 +8,15 @@ import io.mockk.coVerify
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.time.LocalDate
-import java.time.LocalDateTime
 
 /**
  * Pruebas de la programación de alarmas.
@@ -91,7 +95,7 @@ class ReminderSchedulerTest {
         coEvery { intakeRepository.createIntakes(today, end) } returns listOf(future)
         coEvery { intakeRepository.saveLastGeneratedDate(end) } just Runs
 
-        scheduler.generateWindow(today, now)
+        scheduler.generateWindow(now = now, today = today)
 
         coVerify(exactly = 1) { intakeRepository.createIntakes(today, end) }
         coVerify(exactly = 1) { intakeRepository.saveLastGeneratedDate(end) }
@@ -105,7 +109,7 @@ class ReminderSchedulerTest {
         coEvery { intakeRepository.createIntakes(today, end) } returns emptyList()
         coEvery { intakeRepository.saveLastGeneratedDate(end) } just Runs
 
-        scheduler.generateWindow(today, now)
+        scheduler.generateWindow(now = now, today = today)
 
         coVerify(exactly = 1) { intakeRepository.createIntakes(today, end) }
     }
@@ -118,9 +122,30 @@ class ReminderSchedulerTest {
         coEvery { intakeRepository.createIntakes(start, end) } returns emptyList()
         coEvery { intakeRepository.saveLastGeneratedDate(end) } just Runs
 
-        scheduler.generateWindow(today, now)
+        scheduler.generateWindow(now = now, today = today)
 
         coVerify(exactly = 1) { intakeRepository.createIntakes(start, end) }
+    }
+
+    @Test
+    fun `generateWindow y generateAndSchedule se serializan sin solaparse`() = runTest {
+        val active = AtomicInteger(0)
+        val maxConcurrent = AtomicInteger(0)
+        coEvery { intakeRepository.getLastGeneratedDate() } returns today
+        coEvery { intakeRepository.saveLastGeneratedDate(any()) } just Runs
+        coEvery { intakeRepository.createIntakes(any(), any()) } coAnswers {
+            val current = active.incrementAndGet()
+            maxConcurrent.updateAndGet { prev -> maxOf(prev, current) }
+            delay(50)
+            active.decrementAndGet()
+            emptyList()
+        }
+
+        val first = async { scheduler.generateWindow(now = now, today = today) }
+        val second = async { scheduler.generateAndSchedule(today, today, now) }
+        awaitAll(first, second)
+
+        assertEquals(1, maxConcurrent.get())
     }
 
     @Test

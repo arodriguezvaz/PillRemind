@@ -6,7 +6,9 @@ import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -47,5 +49,24 @@ class DailyIntakeWorkerTest {
 
         assertTrue(result is ListenableWorker.Result.Retry)
         coVerify(exactly = 1) { reminderScheduler.generateWindow(any(), any()) }
+    }
+
+    @Test
+    fun `doWork devuelve failure al alcanzar el limite de reintentos`() = runTest {
+        every { params.runAttemptCount } returns DailyIntakeWorker.MAX_RETRIES
+        coEvery { reminderScheduler.generateWindow(any(), any()) } throws IllegalStateException("fallo")
+
+        val result = worker.doWork()
+
+        assertTrue(result is ListenableWorker.Result.Failure)
+        coVerify(exactly = 1) { reminderScheduler.generateWindow(any(), any()) }
+    }
+
+    @Test(expected = CancellationException::class)
+    fun `doWork propaga CancellationException`() = runTest {
+        coEvery { reminderScheduler.generateWindow(any(), any()) } throws
+            CancellationException("cancelado")
+
+        worker.doWork()
     }
 }
