@@ -7,6 +7,7 @@ import com.andres.pillremind.domain.model.Medication
 import com.andres.pillremind.domain.repository.MedicationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,6 +60,7 @@ class MedicationsViewModel @Inject constructor(
      * Arranca en [MedicationsUiState.isLoading] para no mostrar el estado
      * vacío antes de la primera emisión de Room.
      */
+    @OptIn(ExperimentalCoroutinesApi::class)
     val uiState = profileId.flatMapLatest { id ->
         if (id != null) medicationRepository.getMedications(id)
         else flowOf(emptyList())
