@@ -459,6 +459,92 @@ class BoxTextParserTest {
         assertEquals("10 mg/g Crema", fields.strengthText)
     }
 
+    @Test
+    fun `las pulverizaciones del envase en una linea no se usan como dosis`() {
+        val fields = BoxTextParser.parse(
+            """
+                Nasonex
+                50 microgramos
+                suspensión para pulverización nasal
+                120 pulverizaciones
+            """.trimIndent()
+        )
+
+        assertEquals("1", fields.intakeDoseText)
+        assertEquals("puffs", fields.intakeUnit)
+    }
+
+    @Test
+    fun `descarta el tamano del envase y elige la toma cercana al contexto`() {
+        val fields = BoxTextParser.parse(
+            "Envase con 30 comprimidos. Tomar 2 comprimidos cada 12 horas"
+        )
+
+        assertEquals("2", fields.intakeDoseText)
+        assertEquals("comprimidos", fields.intakeUnit)
+    }
+
+    @Test
+    fun `parsea miles en formato espanol y gramos completos`() {
+        val vitamin = BoxTextParser.parse("DELTIUS\n25000 UI\nsolución oral")
+        assertEquals("25000", vitamin.strengthDoseText)
+        assertEquals("UI", vitamin.strengthUnit)
+
+        val vitaminDotted = BoxTextParser.parse("DELTIUS\n10.000 UI\nsolución oral")
+        assertEquals("10000", vitaminDotted.strengthDoseText)
+        assertEquals("UI", vitaminDotted.strengthUnit)
+
+        val gram = BoxTextParser.parse("PARACETAMOL\n1 gramo\ncomprimidos")
+        assertEquals("1", gram.strengthDoseText)
+        assertEquals("g", gram.strengthUnit)
+    }
+
+    @Test
+    fun `aplicar sobre la piel no se interpreta como sobres`() {
+        val fields = BoxTextParser.parse(
+            """
+                Voltaren
+                Aplicar sobre la piel
+            """.trimIndent()
+        )
+
+        assertNull(fields.form)
+        assertNull(fields.intakeDoseText)
+
+        val sachets = BoxTextParser.parse("Frenadol\n10 sobres")
+        assertEquals("sobres", sachets.form)
+        assertEquals("1", sachets.intakeDoseText)
+        assertEquals("sobres", sachets.intakeUnit)
+    }
+
+    @Test
+    fun `canonicalForm prioriza pulverizacion frente a comprimidos`() {
+        val fields = BoxTextParser.parse(
+            """
+                Nasonex
+                pulverización nasal sin comprimidos
+            """.trimIndent()
+        )
+
+        assertEquals("pulverización", fields.form)
+    }
+
+    @Test
+    fun `filtra razones sociales con S A como ruido`() {
+        val fields = BoxTextParser.parse(
+            OcrResult(
+                text = "TEVA PHARMA S.A.\nIBUPROFENO",
+                lines = listOf(
+                    ocrLine("TEVA PHARMA S.A.", 0.10f, 0.20f, 0.80f, 0.34f),
+                    ocrLine("IBUPROFENO", 0.10f, 0.40f, 0.70f, 0.52f)
+                )
+            )
+        )
+
+        assertEquals("IBUPROFENO", fields.name)
+        assertFalse(fields.nameCandidates.any { it.contains("TEVA", true) })
+    }
+
     private fun ocrLine(
         text: String,
         left: Float,
