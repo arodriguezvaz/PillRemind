@@ -5,19 +5,12 @@ import com.andres.pillremind.data.local.entity.MedicationEntity
 import com.andres.pillremind.data.local.entity.ProfileEntity
 import com.andres.pillremind.data.local.entity.ScheduleEntity
 import com.andres.pillremind.data.local.entity.UserEntity
-import com.andres.pillremind.domain.model.BloodType
-import com.andres.pillremind.domain.model.ScheduleRule
-import com.andres.pillremind.domain.model.ScheduleType
-import com.andres.pillremind.domain.model.Sex
-import com.andres.pillremind.domain.model.WeekDay
-import com.andres.pillremind.domain.model.requireValid
-import java.time.LocalDate
+import com.andres.pillremind.data.mapper.toEntity
 import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.format.DateTimeParseException
 
 /**
- * Conjunto de entidades listas para sustituir el contenido de la base de datos.
+ * Conjunto de entidades de la base de datos usado al exportar o importar una
+ * copia de seguridad.
  */
 data class BackupEntities(
     val users: List<UserEntity>,
@@ -28,15 +21,9 @@ data class BackupEntities(
 )
 
 /**
- * Datos leídos de la base de datos para construir una copia de seguridad.
+ * Alias semántico de [BackupEntities] para los datos leídos antes de exportar.
  */
-data class BackupSnapshot(
-    val users: List<UserEntity>,
-    val profiles: List<ProfileEntity>,
-    val medications: List<MedicationEntity>,
-    val schedules: List<ScheduleEntity>,
-    val intakes: List<IntakeEntity>
-)
+typealias BackupSnapshot = BackupEntities
 
 /**
  * Convierte el snapshot de la base de datos en el DTO que se serializa.
@@ -179,95 +166,11 @@ private fun BackupMedicationDto.toEntity(imagePaths: Map<String, String>): Medic
         deletedAt = deletedAt?.let { parseBackupDateTime(it, "medicamento") }
     )
 
-private fun BackupScheduleDto.toEntity(): ScheduleEntity {
-    val rule = toRule()
-    return ScheduleEntity(
-        id = id,
-        medicationId = medicationId,
-        type = rule.type,
-        weekDay = (rule as? ScheduleRule.Weekly)?.day
-            ?: (rule as? ScheduleRule.MonthlyWeekday)?.day,
-        intervalDays = (rule as? ScheduleRule.EveryNDays)?.intervalDays,
-        dayOfMonth = (rule as? ScheduleRule.MonthlyDay)?.dayOfMonth,
-        clampToLastDay = (rule as? ScheduleRule.MonthlyDay)?.clampToLastDay,
-        monthWeek = (rule as? ScheduleRule.MonthlyWeekday)?.occurrence,
-        onDays = (rule as? ScheduleRule.Cycle)?.onDays,
-        offDays = (rule as? ScheduleRule.Cycle)?.offDays,
-        time = parseBackupTime(time, "horario")
-    )
-}
-
-/**
- * Reconstruye la regla de recurrencia del horario importado.
- */
-internal fun BackupScheduleDto.toRule(): ScheduleRule {
-    val scheduleType = parseBackupScheduleType(type, "horario")
-    val rule = when (scheduleType) {
-        ScheduleType.WEEKLY -> ScheduleRule.Weekly(
-            day = weekDay?.let { parseBackupWeekDay(it, "horario") }
-                ?: throw BackupException(
-                    BackupError.INVALID_DATA,
-                    "Falta el día de la semana en un horario"
-                )
-        )
-
-        ScheduleType.EVERY_N_DAYS -> ScheduleRule.EveryNDays(
-            intervalDays = intervalDays
-                ?: throw BackupException(
-                    BackupError.INVALID_DATA,
-                    "Falta el intervalo de días en un horario"
-                )
-        )
-
-        ScheduleType.MONTHLY_DAY -> ScheduleRule.MonthlyDay(
-            dayOfMonth = dayOfMonth
-                ?: throw BackupException(
-                    BackupError.INVALID_DATA,
-                    "Falta el día del mes en un horario"
-                ),
-            clampToLastDay = clampToLastDay ?: true
-        )
-
-        ScheduleType.MONTHLY_WEEKDAY -> ScheduleRule.MonthlyWeekday(
-            occurrence = monthWeek
-                ?: throw BackupException(
-                    BackupError.INVALID_DATA,
-                    "Falta la ocurrencia mensual en un horario"
-                ),
-            day = weekDay?.let { parseBackupWeekDay(it, "horario") }
-                ?: throw BackupException(
-                    BackupError.INVALID_DATA,
-                    "Falta el día de la semana en un horario mensual"
-                )
-        )
-
-        ScheduleType.CYCLE -> ScheduleRule.Cycle(
-            onDays = onDays
-                ?: throw BackupException(
-                    BackupError.INVALID_DATA,
-                    "Faltan los días de toma del ciclo"
-                ),
-            offDays = offDays
-                ?: throw BackupException(
-                    BackupError.INVALID_DATA,
-                    "Faltan los días de descanso del ciclo"
-                )
-        )
-
-        ScheduleType.SINGLE -> ScheduleRule.Single
-    }
-
-    try {
-        rule.requireValid()
-    } catch (e: IllegalArgumentException) {
-        throw BackupException(
-            BackupError.INVALID_DATA,
-            e.message ?: "Horario inválido",
-            e
-        )
-    }
-    return rule
-}
+private fun BackupScheduleDto.toEntity(): ScheduleEntity = toRule().toEntity(
+    id = id,
+    medicationId = medicationId,
+    time = parseBackupTime(time, "horario")
+)
 
 private fun BackupIntakeDto.toEntity(): IntakeEntity = IntakeEntity(
     id = id,
@@ -292,115 +195,4 @@ private fun resolveImagePath(
             BackupError.MISSING_IMAGES,
             "La copia no contiene la imagen $archivePath"
         )
-}
-
-/**
- * Parsea una fecha y hora ISO del archivo de copia.
- *
- * @param value Texto a parsear.
- * @param field Nombre del campo, usado en el mensaje de error.
- */
-fun parseBackupDateTime(value: String, field: String): LocalDateTime =
-    try {
-        LocalDateTime.parse(value)
-    } catch (e: DateTimeParseException) {
-        throw BackupException(
-            BackupError.INVALID_DATA,
-            "Fecha y hora inválida en $field",
-            e
-        )
-    }
-
-/**
- * Parsea una fecha ISO del archivo de copia.
- */
-fun parseBackupDate(value: String, field: String): LocalDate =
-    try {
-        LocalDate.parse(value)
-    } catch (e: DateTimeParseException) {
-        throw BackupException(
-            BackupError.INVALID_DATA,
-            "Fecha inválida en $field",
-            e
-        )
-    }
-
-/**
- * Parsea una hora ISO del archivo de copia.
- */
-fun parseBackupTime(value: String, field: String): LocalTime =
-    try {
-        LocalTime.parse(value)
-    } catch (e: DateTimeParseException) {
-        throw BackupException(
-            BackupError.INVALID_DATA,
-            "Hora inválida en $field",
-            e
-        )
-    }
-
-/**
- * Parsea el tipo de regla de un horario.
- */
-fun parseBackupScheduleType(value: String, field: String): ScheduleType =
-    try {
-        ScheduleType.valueOf(value)
-    } catch (e: IllegalArgumentException) {
-        throw BackupException(
-            BackupError.INVALID_DATA,
-            "Tipo de horario inválido en $field",
-            e
-        )
-    }
-
-/**
- * Parsea el nombre de un día de la semana.
- */
-fun parseBackupWeekDay(value: String, field: String): WeekDay =
-    try {
-        WeekDay.valueOf(value)
-    } catch (e: IllegalArgumentException) {
-        throw BackupException(
-            BackupError.INVALID_DATA,
-            "Día de la semana inválido en $field",
-            e
-        )
-    }
-
-/**
- * Parsea el sexo declarado en un perfil.
- *
- * @param value Valor almacenado, o `null` si no se informó.
- * @param field Nombre del campo, usado en el mensaje de error.
- */
-fun parseBackupSex(value: String?, field: String): Sex? {
-    if (value == null) return null
-    return try {
-        Sex.valueOf(value)
-    } catch (e: IllegalArgumentException) {
-        throw BackupException(
-            BackupError.INVALID_DATA,
-            "Sexo inválido en $field",
-            e
-        )
-    }
-}
-
-/**
- * Parsea el grupo sanguíneo declarado en un perfil.
- *
- * @param value Valor almacenado, o `null` si no se informó.
- * @param field Nombre del campo, usado en el mensaje de error.
- */
-fun parseBackupBloodType(value: String?, field: String): BloodType? {
-    if (value == null) return null
-    return try {
-        BloodType.valueOf(value)
-    } catch (e: IllegalArgumentException) {
-        throw BackupException(
-            BackupError.INVALID_DATA,
-            "Grupo sanguíneo inválido en $field",
-            e
-        )
-    }
 }
