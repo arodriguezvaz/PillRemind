@@ -8,18 +8,23 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.net.Uri
 import com.andres.pillremind.data.image.BitmapLoader
-import com.google.android.gms.tasks.Tasks
+import com.google.android.gms.tasks.Task
 import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 /**
  * Implementación de [BarcodeEngine] con ML Kit Barcode Scanning.
@@ -36,9 +41,10 @@ class MlKitBarcodeEngine @Inject constructor(
 
     override suspend fun scan(uri: Uri): List<ScannedCode> = withContext(Dispatchers.IO) {
         val bitmap = BitmapLoader.decode(context, uri) ?: return@withContext emptyList()
-        val scanner = BarcodeScanning.getClient(options)
+        var scanner: BarcodeScanner? = null
 
         try {
+            scanner = BarcodeScanning.getClient(options)
             val direct = process(scanner, bitmap)
             if (direct.isNotEmpty()) {
                 direct
@@ -50,22 +56,37 @@ class MlKitBarcodeEngine @Inject constructor(
                     inverted.recycle()
                 }
             }
-        } catch (e: Exception) {
+        } catch (_: TimeoutCancellationException) {
+            emptyList()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             emptyList()
         } finally {
-            scanner.close()
+            scanner?.close()
             bitmap.recycle()
         }
     }
 
-    private fun process(scanner: BarcodeScanner, bitmap: Bitmap): List<ScannedCode> = Tasks.await(
-        scanner.process(InputImage.fromBitmap(bitmap, 0)),
-        TIMEOUT_SECONDS,
-        TimeUnit.SECONDS
-    ).mapNotNull { barcode ->
-        barcode.rawValue
-            ?.takeIf { it.isNotBlank() }
-            ?.let { ScannedCode(it, barcode.format) }
+    private suspend fun process(scanner: BarcodeScanner, bitmap: Bitmap): List<ScannedCode> =
+        withTimeout(TIMEOUT_MS) {
+            scanner.process(InputImage.fromBitmap(bitmap, 0)).await()
+        }.mapNotNull { barcode ->
+            barcode.rawValue
+                ?.takeIf { it.isNotBlank() }
+                ?.let { ScannedCode(it, barcode.format) }
+        }
+
+    private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
+        addOnSuccessListener { result ->
+            if (cont.isActive) cont.resume(result)
+        }
+        addOnFailureListener { error ->
+            if (cont.isActive) cont.resumeWithException(error)
+        }
+        addOnCanceledListener {
+            cont.cancel()
+        }
     }
 
     private fun invert(source: Bitmap): Bitmap {
@@ -84,7 +105,7 @@ class MlKitBarcodeEngine @Inject constructor(
     }
 
     private companion object {
-        const val TIMEOUT_SECONDS = 20L
+        const val TIMEOUT_MS = 20_000L
 
         val options: BarcodeScannerOptions = BarcodeScannerOptions.Builder()
             .setBarcodeFormats(

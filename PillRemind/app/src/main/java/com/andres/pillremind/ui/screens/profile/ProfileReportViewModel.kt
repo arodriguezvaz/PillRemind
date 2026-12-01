@@ -17,6 +17,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -153,9 +154,14 @@ class ProfileReportViewModel @Inject constructor(
                 }
                 _exportState.value = ProfileReportExportState.Exported
             } catch (e: CancellationException) {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    adherencePdfFileStore.delete(uri)
+                }
                 throw e
             } catch (e: Exception) {
-                adherencePdfFileStore.delete(uri)
+                withContext(Dispatchers.IO) {
+                    adherencePdfFileStore.delete(uri)
+                }
                 _exportState.value = ProfileReportExportState.Error
             }
         }

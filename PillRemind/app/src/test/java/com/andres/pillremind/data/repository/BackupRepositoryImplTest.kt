@@ -8,6 +8,7 @@ import androidx.room.Room
 import com.andres.pillremind.R
 import com.andres.pillremind.data.backup.BackupArchive
 import com.andres.pillremind.data.backup.BackupCrypto
+import com.andres.pillremind.data.backup.BackupError
 import com.andres.pillremind.data.backup.BackupException
 import com.andres.pillremind.data.backup.BackupImageStore
 import com.andres.pillremind.data.local.database.AppDatabase
@@ -32,6 +33,8 @@ import io.mockk.verify
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
+import java.io.SequenceInputStream
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -299,6 +302,58 @@ class BackupRepositoryImplTest {
         )
 
         assertEquals("Ana v1", database.backupDao().getProfilesOnce().single().name)
+    }
+
+    @Test
+    fun `una copia cifrada con zip invalido no se enmascara como contrasena incorrecta`() = runTest {
+        val password = "clave-valida".toCharArray()
+        val output = ByteArrayOutputStream()
+        BackupCrypto.writeHeader(output, encrypted = true)
+        BackupCrypto.encryptingStream(output, password).use { encrypted ->
+            encrypted.write("no-es-un-zip".toByteArray())
+        }
+
+        val result = runCatching {
+            repository.importFrom(
+                input = ByteArrayInputStream(output.toByteArray()),
+                password = "clave-valida".toCharArray()
+            )
+        }
+
+        val error = result.exceptionOrNull() as? BackupException
+        assertEquals(BackupError.CORRUPTED, error?.error)
+    }
+
+    @Test
+    fun `una copia que supera el limite del contenedor falla con TOO_LARGE`() = runTest {
+        val header = ByteArrayOutputStream().apply {
+            BackupCrypto.writeHeader(this, encrypted = false)
+        }.toByteArray()
+        val oversizedPayload = object : InputStream() {
+            private var remaining = BackupRepositoryImpl.MAX_CONTAINER_BYTES + 1024L
+
+            override fun read(): Int {
+                if (remaining <= 0L) return -1
+                remaining--
+                return 0
+            }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (remaining <= 0L) return -1
+                val count = minOf(len.toLong(), remaining).toInt()
+                b.fill(0, off, off + count)
+                remaining -= count
+                return count
+            }
+        }
+        val combined = SequenceInputStream(ByteArrayInputStream(header), oversizedPayload)
+
+        val result = runCatching {
+            repository.importFrom(input = combined, password = null)
+        }
+
+        val error = result.exceptionOrNull() as? BackupException
+        assertEquals(BackupError.TOO_LARGE, error?.error)
     }
 
     private fun v1Archive(password: CharArray? = null): ByteArray {

@@ -1,14 +1,18 @@
 package com.andres.pillremind.ui.screens.medication
 
 import android.net.Uri
+import com.andres.pillremind.R
 import com.andres.pillremind.data.local.session.SessionManager
 import com.andres.pillremind.data.ocr.OcrEngine
 import com.andres.pillremind.data.scan.BarcodeEngine
 import com.andres.pillremind.domain.parsing.OcrLine
 import com.andres.pillremind.domain.parsing.OcrResult
 import com.andres.pillremind.domain.repository.MedicationLookupRepository
+import io.mockk.Runs
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,6 +25,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -86,5 +91,57 @@ class MedicationScanViewModelTest {
         assertFalse(draft.nameConfident)
         assertEquals(setOf("ALFA", "BETA"), draft.nameCandidates.toSet())
         assertEquals("120 ml", draft.presentation)
+    }
+
+    @Test
+    fun `volver a analizar limpia el consentimiento y los CN pendientes`() = runTest {
+        coEvery { ocrEngine.recognize(boxUri) } returns OcrResult(
+            text = "IBUPROFENO",
+            lines = listOf(OcrLine("IBUPROFENO", 0.20f, 0.30f, 0.60f, 0.42f))
+        )
+
+        viewModel.onManualCnChange("720932")
+        viewModel.analyze()
+        assertTrue(viewModel.state.value.consentRequired)
+
+        viewModel.onManualCnChange("")
+        viewModel.onBoxPhoto(boxUri)
+        viewModel.analyze()
+
+        assertFalse(viewModel.state.value.consentRequired)
+        viewModel.grantConsent()
+        coVerify(exactly = 0) { lookupRepository.findByCn(any()) }
+    }
+
+    @Test
+    fun `un fallo inesperado al aceptar el consentimiento vuelve a fotos con error generico`() =
+        runTest {
+            coEvery { sessionManager.setCimaConsent(true) } just Runs
+            coEvery { lookupRepository.findByCn("720932") } throws IllegalStateException("fallo")
+
+            viewModel.onManualCnChange("720932")
+            viewModel.analyze()
+            assertTrue(viewModel.state.value.consentRequired)
+
+            viewModel.grantConsent()
+
+            val state = viewModel.state.value
+            assertEquals(ScanStage.PHOTOS, state.stage)
+            assertFalse(state.analyzing)
+            assertFalse(state.consentRequired)
+            assertEquals(R.string.scan_error_generic, state.errorRes)
+        }
+
+    @Test
+    fun `rechazar el consentimiento no persiste la negativa`() = runTest {
+        viewModel.onManualCnChange("720932")
+        viewModel.analyze()
+        assertTrue(viewModel.state.value.consentRequired)
+
+        viewModel.declineConsent()
+
+        coVerify(exactly = 0) { sessionManager.setCimaConsent(any()) }
+        assertFalse(viewModel.state.value.consentRequired)
+        assertEquals(ScanNotice.CIMA_NOT_CONSULTED, viewModel.state.value.notice)
     }
 }
