@@ -7,7 +7,9 @@ import com.andres.pillremind.domain.repository.UpdateRepository
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -153,17 +155,31 @@ class UpdateViewModelTest {
         assertEquals(UpdateStatus.UpToDate, viewModel.uiState.value.status)
     }
 
+    @Test
+    fun `un fallo al leer lastCheckAt no rompe la inicializacion`() {
+        val repository = repository(
+            lastCheckAtFlow = flow { throw IOException("datastore corrupto") }
+        )
+
+        val viewModel = UpdateViewModel(repository)
+
+        assertEquals(UpdateStatus.UpToDate, viewModel.uiState.value.status)
+        assertEquals(0, repository.refreshCalls)
+    }
+
     private fun repository(
         installed: InstalledAppInfo = installed(),
         cached: UpdateInfo? = null,
         dismissed: Long? = null,
         lastCheckAt: Long? = null,
+        lastCheckAtFlow: Flow<Long?>? = null,
         refreshResult: Result<UpdateInfo> = Result.failure(IOException("sin red")),
     ) = FakeUpdateRepository(
         installed = installed,
         initialCached = cached,
         initialDismissed = dismissed,
         initialLastCheckAt = lastCheckAt,
+        overrideLastCheckAt = lastCheckAtFlow,
         refreshResult = refreshResult,
     )
 
@@ -195,12 +211,14 @@ class UpdateViewModelTest {
         initialCached: UpdateInfo?,
         initialDismissed: Long?,
         initialLastCheckAt: Long?,
+        overrideLastCheckAt: Flow<Long?>? = null,
         private val refreshResult: Result<UpdateInfo>,
     ) : UpdateRepository {
 
         override val cachedInfo = MutableStateFlow(initialCached)
         override val dismissedVersionCode = MutableStateFlow(initialDismissed)
-        override val lastCheckAt = MutableStateFlow(initialLastCheckAt)
+        override val lastCheckAt: Flow<Long?> =
+            overrideLastCheckAt ?: MutableStateFlow(initialLastCheckAt)
 
         var refreshCalls = 0
             private set

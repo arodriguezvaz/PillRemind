@@ -2,9 +2,11 @@ package com.andres.pillremind.data.local.session
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -18,7 +20,10 @@ import java.time.LocalDate
 
 // Extensión de Context para crear una única instancia de DataStore.
 // Se usa para almacenar preferencias relacionadas con la sesión.
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "session_prefs")
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "session_prefs",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+)
 
 /**
  * Clase encargada de gestionar la sesión del usuario.
@@ -131,7 +136,9 @@ class SessionManager @Inject constructor(@ApplicationContext private val context
      */
     val lastGeneratedDate: Flow<LocalDate?> = context.dataStore.data
         .map { preferences ->
-            preferences[Keys.LAST_GENERATED_DATE]?.let { LocalDate.parse(it) }
+            preferences[Keys.LAST_GENERATED_DATE]?.let {
+                runCatching { LocalDate.parse(it) }.getOrNull()
+            }
         }
 
     /**
@@ -181,6 +188,22 @@ class SessionManager @Inject constructor(@ApplicationContext private val context
      */
     suspend fun clearLastGeneratedDate() {
         context.dataStore.edit { preferences ->
+            preferences.remove(Keys.LAST_GENERATED_DATE)
+        }
+    }
+
+    /**
+     * Restablece la sesión de forma atómica tras importar una copia de seguridad.
+     *
+     * Limpia el perfil activo y la fecha de generación de tomas, y fija el
+     * usuario invitado importado en una única escritura de DataStore.
+     *
+     * @param guestUserId Identificador del usuario importado.
+     */
+    suspend fun resetAfterBackupImport(guestUserId: Int) {
+        context.dataStore.edit { preferences ->
+            preferences.remove(Keys.ACTIVE_PROFILE_ID)
+            preferences[Keys.ACTIVE_USER_ID] = guestUserId
             preferences.remove(Keys.LAST_GENERATED_DATE)
         }
     }

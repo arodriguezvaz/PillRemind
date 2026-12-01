@@ -157,6 +157,7 @@ class MedicationScanViewModel @Inject constructor(
         }
 
         analysisJob?.cancel()
+        clearPending()
         analysisJob = viewModelScope.launch {
             _state.update {
                 it.copy(
@@ -167,7 +168,8 @@ class MedicationScanViewModel @Inject constructor(
                     notice = ScanNotice.NONE,
                     codeStep = StepState.PENDING,
                     boxStep = StepState.PENDING,
-                    cimaStep = StepState.PENDING
+                    cimaStep = StepState.PENDING,
+                    consentRequired = false
                 )
             }
 
@@ -410,6 +412,7 @@ class MedicationScanViewModel @Inject constructor(
         val cns = pendingCns
         val box = pendingBox
         val hasBox = pendingBoxHasData
+        analysisJob?.cancel()
         clearPending()
         _state.update {
             it.copy(
@@ -420,9 +423,31 @@ class MedicationScanViewModel @Inject constructor(
         }
 
         analysisJob = viewModelScope.launch {
-            runCatching { sessionManager.setCimaConsent(true) }
-            currentCoroutineContext().ensureActive()
-            lookupAndFinish(cns, box, hasBox)
+            try {
+                try {
+                    sessionManager.setCimaConsent(true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Si falla la persistencia, continuamos igualmente con la consulta puntual.
+                }
+                currentCoroutineContext().ensureActive()
+                lookupAndFinish(cns, box, hasBox)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _state.update {
+                    it.copy(
+                        stage = ScanStage.PHOTOS,
+                        analyzing = false,
+                        errorRes = R.string.scan_error_generic,
+                        codeStep = StepState.PENDING,
+                        boxStep = StepState.PENDING,
+                        cimaStep = StepState.PENDING,
+                        consentRequired = false
+                    )
+                }
+            }
         }
     }
 
