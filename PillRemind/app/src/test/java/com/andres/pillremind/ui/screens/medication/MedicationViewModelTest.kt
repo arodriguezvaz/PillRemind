@@ -1,8 +1,10 @@
 package com.andres.pillremind.ui.screens.medication
 
-import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
+import com.andres.pillremind.R
 import com.andres.pillremind.data.local.session.SessionManager
+import com.andres.pillremind.data.utils.ImageStore
 import com.andres.pillremind.domain.model.Intake
 import com.andres.pillremind.domain.model.Medication
 import com.andres.pillremind.domain.repository.IntakeRepository
@@ -13,13 +15,15 @@ import com.andres.pillremind.notifications.ReminderScheduler
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
-import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
@@ -28,13 +32,15 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
 /**
- * Pruebas del archivo, la recuperación y el borrado definitivo de medicamentos.
+ * Pruebas del ciclo de vida de medicamentos (creación, edición, archivo,
+ * recuperación, borrado definitivo, imágenes y guardas de concurrencia).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MedicationViewModelTest {
@@ -45,7 +51,7 @@ class MedicationViewModelTest {
     private val reminderScheduler = mockk<ReminderScheduler>(relaxed = true)
     private val intakeNotifications = mockk<IntakeNotifications>(relaxed = true)
     private val sessionManager = mockk<SessionManager>(relaxed = true)
-    private val context = mockk<Context>(relaxed = true)
+    private val imageStore = mockk<ImageStore>(relaxed = true)
 
     private lateinit var viewModel: MedicationViewModel
 
@@ -73,7 +79,7 @@ class MedicationViewModelTest {
             intakeRepository = intakeRepository,
             intakeNotifications = intakeNotifications,
             sessionManager = sessionManager,
-            context = context,
+            imageStore = imageStore,
         )
     }
 
@@ -96,8 +102,8 @@ class MedicationViewModelTest {
 
     @Test
     fun `deleteMedicationPermanently borra el medicamento, su imagen y sus alarmas`() = runTest {
-        val image = File.createTempFile("medication", ".jpg").apply { writeText("foto") }
-        val medicationWithImage = medication.copy(imageUrl = image.absolutePath)
+        val imagePath = "/data/user/0/app/files/medication_1.jpg"
+        val medicationWithImage = medication.copy(imageUrl = imagePath)
         val futureIntake = Intake(
             id = 7,
             medicationId = medication.id,
@@ -113,10 +119,12 @@ class MedicationViewModelTest {
 
         viewModel.deleteMedicationPermanently(medicationWithImage) { deleted = true }
 
-        coVerify { medicationRepository.deleteMedication(medicationWithImage) }
+        coVerifyOrder {
+            medicationRepository.deleteMedication(medicationWithImage)
+            imageStore.delete(imagePath)
+        }
         verify { reminderScheduler.cancelAlarms(listOf(futureIntake.id)) }
         coVerify { intakeNotifications.cancelAll(listOf(5, futureIntake.id)) }
-        assertFalse(image.exists())
         assertTrue(deleted)
     }
 
@@ -145,16 +153,7 @@ class MedicationViewModelTest {
 
     @Test
     fun `updateMedication cancela las notificaciones anteriores`() = runTest {
-        val editViewModel = MedicationViewModel(
-            savedStateHandle = SavedStateHandle(mapOf("medicationId" to medication.id)),
-            medicationRepository = medicationRepository,
-            scheduleRepository = scheduleRepository,
-            reminderScheduler = reminderScheduler,
-            intakeRepository = intakeRepository,
-            intakeNotifications = intakeNotifications,
-            sessionManager = sessionManager,
-            context = context,
-        )
+        val editViewModel = createEditViewModel()
         val futureIntake = Intake(
             id = 7,
             medicationId = medication.id,
@@ -186,4 +185,140 @@ class MedicationViewModelTest {
         coVerify { intakeNotifications.cancelAll(listOf(5, futureIntake.id)) }
         assertTrue(saved)
     }
+
+    @Test
+    fun `updateMedication borra la imagen anterior solo despues de confirmar en Room`() = runTest {
+        val editViewModel = createEditViewModel()
+        val oldPath = "/files/old_med.jpg"
+        val newPath = "/files/new_med.jpg"
+        val newUri = mockk<Uri>()
+        coEvery {
+            medicationRepository.getMedicationByIdOnce(medication.id)
+        } returns medication.copy(imageUrl = oldPath)
+        coEvery { imageStore.copyToInternalStorage(newUri, "medication") } returns newPath
+        coEvery { intakeRepository.getFutureIntakesByMedicationId(medication.id, any()) } returns emptyList()
+        coEvery { intakeRepository.getIntakeIdsByMedicationId(medication.id) } returns emptyList()
+        coEvery { medicationRepository.updateMedicationWithSchedules(any(), any(), any()) } just Runs
+        var savedPath: String? = null
+
+        editViewModel.updateMedication(
+            name = medication.name,
+            newPhotoUri = newUri,
+            currentImagePath = oldPath,
+            dose = medication.dose,
+            unit = medication.unit,
+            startDate = medication.startDate,
+            scheduleRules = emptyList(),
+            times = emptyList(),
+            isChronic = true,
+        ) { savedPath = it }
+
+        coVerifyOrder {
+            imageStore.copyToInternalStorage(newUri, "medication")
+            medicationRepository.updateMedicationWithSchedules(any(), any(), any())
+            imageStore.delete(oldPath)
+        }
+        assertEquals(newPath, savedPath)
+    }
+
+    @Test
+    fun `addMedication ignora doble pulsacion mientras hay un guardado en curso`() = runTest {
+        val gate = CompletableDeferred<Long>()
+        coEvery { medicationRepository.insertMedicationWithSchedules(any(), any()) } coAnswers {
+            gate.await()
+        }
+        var savedCount = 0
+
+        viewModel.addMedication(
+            nombre = "Ibuprofeno",
+            dose = 600.0,
+            unit = "mg",
+            startDate = LocalDate.of(2026, 3, 12),
+            scheduleRules = emptyList(),
+            times = emptyList(),
+            isChronic = true,
+        ) { savedCount++ }
+
+        assertTrue(viewModel.isSaving.value)
+
+        // Segunda pulsación simultánea: debe ignorarse.
+        viewModel.addMedication(
+            nombre = "Ibuprofeno",
+            dose = 600.0,
+            unit = "mg",
+            startDate = LocalDate.of(2026, 3, 12),
+            scheduleRules = emptyList(),
+            times = emptyList(),
+            isChronic = true,
+        ) { savedCount++ }
+
+        gate.complete(1L)
+
+        assertFalse(viewModel.isSaving.value)
+        assertEquals(1, savedCount)
+        coVerify(exactly = 1) { medicationRepository.insertMedicationWithSchedules(any(), any()) }
+    }
+
+    @Test
+    fun `addMedication propaga CancellationException sin invocar onSaved`() = runTest {
+        coEvery {
+            medicationRepository.insertMedicationWithSchedules(any(), any())
+        } returns 1L
+        coEvery { reminderScheduler.generateWindow(any(), any()) } throws CancellationException("cancel")
+        var saved = false
+
+        viewModel.addMedication(
+            nombre = "Ibuprofeno",
+            dose = 600.0,
+            unit = "mg",
+            startDate = LocalDate.of(2026, 3, 12),
+            scheduleRules = emptyList(),
+            times = emptyList(),
+            isChronic = true,
+        ) { saved = true }
+
+        assertFalse(saved)
+        assertFalse(viewModel.isSaving.value)
+        assertEquals(null, viewModel.errorMessageRes.value)
+    }
+
+    @Test
+    fun `addMedication sin perfil activo expone error`() = runTest {
+        every { sessionManager.activeProfileId } returns flowOf(null)
+        val vm = MedicationViewModel(
+            savedStateHandle = SavedStateHandle(),
+            medicationRepository = medicationRepository,
+            scheduleRepository = scheduleRepository,
+            reminderScheduler = reminderScheduler,
+            intakeRepository = intakeRepository,
+            intakeNotifications = intakeNotifications,
+            sessionManager = sessionManager,
+            imageStore = imageStore,
+        )
+        var saved = false
+
+        vm.addMedication(
+            nombre = "Ibuprofeno",
+            dose = 600.0,
+            unit = "mg",
+            startDate = LocalDate.of(2026, 3, 12),
+            scheduleRules = emptyList(),
+            times = emptyList(),
+            isChronic = true,
+        ) { saved = true }
+
+        assertFalse(saved)
+        assertEquals(R.string.medication_error_save, vm.errorMessageRes.value)
+    }
+
+    private fun createEditViewModel(): MedicationViewModel = MedicationViewModel(
+        savedStateHandle = SavedStateHandle(mapOf("medicationId" to medication.id)),
+        medicationRepository = medicationRepository,
+        scheduleRepository = scheduleRepository,
+        reminderScheduler = reminderScheduler,
+        intakeRepository = intakeRepository,
+        intakeNotifications = intakeNotifications,
+        sessionManager = sessionManager,
+        imageStore = imageStore,
+    )
 }

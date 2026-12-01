@@ -18,6 +18,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -221,7 +222,9 @@ class SettingsViewModel @Inject constructor(
 
         if (!prepared || (encrypted && password == null)) {
             clearPendingExport()
-            backupFileStore.delete(uri)
+            viewModelScope.launch(Dispatchers.IO) {
+                backupFileStore.delete(uri)
+            }
             _backupState.value = BackupUiState.Error(R.string.backup_error_export_restarted)
             return
         }
@@ -236,9 +239,14 @@ class SettingsViewModel @Inject constructor(
                 }
                 _backupState.value = BackupUiState.Exported
             } catch (e: CancellationException) {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    backupFileStore.delete(uri)
+                }
                 throw e
             } catch (e: Exception) {
-                backupFileStore.delete(uri)
+                withContext(Dispatchers.IO) {
+                    backupFileStore.delete(uri)
+                }
                 _backupState.value = BackupUiState.Error(e.userMessageRes())
             } finally {
                 clearPendingExport()

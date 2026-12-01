@@ -249,4 +249,34 @@ class MedicationDraftMapperTest {
         assertEquals("", draft.unit)
         assertEquals("10%", draft.strengthText)
     }
+
+    @Test
+    fun `shortName no trunca marcas que contienen gel vial o sobre`() {
+        assertEquals(
+            "VOLTAREN EMULGEL 11,6 MG/G",
+            MedicationDraftMapper.shortName("VOLTAREN EMULGEL 11,6 MG/G GEL")
+        )
+        assertEquals(
+            "ANGELIQ 1 MG/2 MG",
+            MedicationDraftMapper.shortName("ANGELIQ 1 MG/2 MG COMPRIMIDOS RECUBIERTOS")
+        )
+        assertEquals(
+            "PARACETAMOL ANGELINI 1 G",
+            MedicationDraftMapper.shortName("PARACETAMOL ANGELINI 1 G COMPRIMIDOS")
+        )
+        assertEquals(
+            "TRIVIAL 10 MG",
+            MedicationDraftMapper.shortName("TRIVIAL 10 MG VIAL")
+        )
+    }
+
+    @Test
+    fun `parseDose normaliza miles espanoles decimales y gramos`() {
+        assertEquals("25000" to "UI", MedicationDraftMapper.parseDose("25000 UI"))
+        assertEquals("10000" to "UI", MedicationDraftMapper.parseDose("10.000 UI"))
+        assertEquals("1" to "g", MedicationDraftMapper.parseDose("1 gramo"))
+        assertEquals("2.5" to "mg", MedicationDraftMapper.parseDose("2,5 mg"))
+        assertEquals("0.125" to "mg", MedicationDraftMapper.parseDose("0.125 mg"))
+        assertEquals("50" to "mcg", MedicationDraftMapper.parseDose("50 ug"))
+    }
 }

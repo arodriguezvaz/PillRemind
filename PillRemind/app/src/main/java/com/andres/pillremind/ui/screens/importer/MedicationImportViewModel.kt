@@ -22,6 +22,7 @@ import com.andres.pillremind.domain.parsing.MedicationNameKey
 import com.andres.pillremind.domain.repository.MedicationImportRepository
 import com.andres.pillremind.domain.repository.MedicationRepository
 import com.andres.pillremind.notifications.ReminderScheduler
+import com.andres.pillremind.ui.screens.medication.parseDoseInput
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -29,6 +30,7 @@ import java.time.LocalTime
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -106,6 +108,7 @@ class MedicationImportViewModel @Inject constructor(
     val state: StateFlow<MedicationImportUiState> = _state.asStateFlow()
 
     private var existingMedications: List<Medication> = emptyList()
+    private var readJob: Job? = null
 
     /**
      * Lee el PDF elegido y prepara la revisión.
@@ -113,7 +116,7 @@ class MedicationImportViewModel @Inject constructor(
     fun onPdfSelected(uri: Uri) {
         if (_state.value.stage == MedicationImportStage.READING) return
 
-        viewModelScope.launch {
+        readJob = viewModelScope.launch {
             _state.update {
                 it.copy(
                     stage = MedicationImportStage.READING,
@@ -183,22 +186,23 @@ class MedicationImportViewModel @Inject constructor(
         val seenInPdf = mutableSetOf<String>()
 
         return imported.mapIndexed { index, medication ->
-            val existingMatch = existing
-                .firstOrNull { it.deletedAt == null && MedicationNameKey.matches(it.name, medication.name) }
-                ?: existing.firstOrNull { MedicationNameKey.matches(it.name, medication.name) }
+            val existingMatch = findExistingMatch(medication.name, existing)
 
             val (brand, strength) = MedicationNameKey.brandAndStrength(medication.name)
             val pdfKey = "$brand|${strength.orEmpty()}"
             val duplicateInPdf = !seenInPdf.add(pdfKey)
 
+            val valid = isValidEntry(
+                name = medication.name,
+                doseText = medication.doseText,
+                unit = medication.unit,
+                scheduleRules = medication.scheduleRules,
+                times = medication.times
+            )
             val status = when {
                 existingMatch != null -> MedicationImportStatus.EXISTING
                 duplicateInPdf -> MedicationImportStatus.EXISTING
-                medication.doseText.isBlank() ||
-                    medication.unit.isBlank() ||
-                    medication.scheduleRules.isEmpty() ||
-                    medication.times.isEmpty() -> MedicationImportStatus.INCOMPLETE
-
+                !valid -> MedicationImportStatus.INCOMPLETE
                 else -> MedicationImportStatus.NEW
             }
 
@@ -208,7 +212,7 @@ class MedicationImportViewModel @Inject constructor(
                 doseText = medication.doseText,
                 unit = medication.unit,
                 scheduleRules = medication.scheduleRules.ifEmpty {
-                    listOf(ScheduleRule.EveryNDays(medication.everyNDays.coerceAtLeast(1)))
+                    listOf(ScheduleRule.EveryNDays(medication.everyNDays.coerceIn(1, 365)))
                 },
                 times = medication.times,
                 isChronic = medication.isChronic,
@@ -289,13 +293,14 @@ class MedicationImportViewModel @Inject constructor(
                     val normalizedName = name.trim()
                     val dose = doseText.trim()
                     val normalizedUnit = unit.trim()
-                    val existingMatch = existingMedications.firstOrNull {
-                        MedicationNameKey.matches(it.name, normalizedName)
-                    }
-                    val valid = dose.isNotBlank() &&
-                        normalizedUnit.isNotBlank() &&
-                        scheduleRules.isNotEmpty() &&
-                        times.isNotEmpty()
+                    val existingMatch = findExistingMatch(normalizedName, existingMedications)
+                    val valid = isValidEntry(
+                        name = normalizedName,
+                        doseText = dose,
+                        unit = normalizedUnit,
+                        scheduleRules = scheduleRules,
+                        times = times
+                    )
                     val status = when {
                         item.forced && valid -> MedicationImportStatus.NEW
                         item.forced -> MedicationImportStatus.INCOMPLETE
@@ -358,9 +363,13 @@ class MedicationImportViewModel @Inject constructor(
             }
 
             val invalid = selected.any { item ->
-                val dose = item.doseText.replace(',', '.').toDoubleOrNull()
-                dose == null || dose <= 0 || item.unit.isBlank() ||
-                    item.scheduleRules.isEmpty() || item.times.isEmpty()
+                !isValidEntry(
+                    name = item.name,
+                    doseText = item.doseText,
+                    unit = item.unit,
+                    scheduleRules = item.scheduleRules,
+                    times = item.times
+                )
             }
             if (invalid) {
                 _state.update {
@@ -373,8 +382,8 @@ class MedicationImportViewModel @Inject constructor(
             }
 
             val now = LocalDateTime.now()
-            val bundles = selected.map { item ->
-                val dose = item.doseText.replace(',', '.').toDouble()
+            val bundles = selected.mapNotNull { item ->
+                val dose = parseDoseInput(item.doseText) ?: return@mapNotNull null
 
                 MedicationWithSchedules(
                     medication = Medication(
@@ -460,8 +469,34 @@ class MedicationImportViewModel @Inject constructor(
      * Descarta la revisión y vuelve al inicio.
      */
     fun reset() {
+        readJob?.cancel()
+        readJob = null
         existingMedications = emptyList()
         _state.value = MedicationImportUiState()
+    }
+
+    private fun isValidEntry(
+        name: String,
+        doseText: String,
+        unit: String,
+        scheduleRules: List<ScheduleRule>,
+        times: List<LocalTime>
+    ): Boolean = name.isNotBlank() &&
+        parseDoseInput(doseText) != null &&
+        unit.isNotBlank() &&
+        scheduleRules.isNotEmpty() &&
+        times.isNotEmpty()
+
+    private fun findExistingMatch(
+        name: String,
+        existing: List<Medication>
+    ): Medication? {
+        if (name.isBlank()) return null
+        return existing.firstOrNull {
+            it.deletedAt == null && MedicationNameKey.matches(it.name, name)
+        } ?: existing.firstOrNull {
+            MedicationNameKey.matches(it.name, name)
+        }
     }
 
     private fun failReading(@StringRes messageRes: Int) {

@@ -28,9 +28,11 @@ object BackupArchive {
     private const val MAX_JSON_BYTES = 10L * 1024 * 1024
     private const val MAX_TOTAL_BYTES = 50L * 1024 * 1024
     private const val MAX_IMAGES = 500
+    internal const val MAX_ZIP_ENTRIES = 1_000
     private const val BUFFER_SIZE = 8 * 1024
 
-    private val imageNameRegex =
+    /** Patrón compartido para validar rutas relativas de imagen dentro del ZIP y el JSON. */
+    internal val BACKUP_IMAGE_NAME_REGEX =
         Regex("^images/[A-Za-z0-9._-]+\\.(jpg|jpeg|png|webp)$", RegexOption.IGNORE_CASE)
 
     /**
@@ -45,15 +47,13 @@ object BackupArchive {
     )
 
     /**
-     * Escribe el ZIP con el JSON y las imágenes indicadas.
+     * Comprueba los límites de tamaño antes de escribir la cabecera o el ZIP.
      *
-     * @param output Flujo de salida, posiblemente cifrado.
-     * @param json Contenido de `backup.json`.
+     * @param jsonBytes Contenido codificado en UTF-8 de `backup.json`.
      * @param images Mapa de ruta relativa a archivo de imagen.
      * @throws BackupException Si la copia supera los límites soportados.
      */
-    fun write(output: OutputStream, json: String, images: Map<String, File>) {
-        val jsonBytes = json.toByteArray(Charsets.UTF_8)
+    fun validateForWrite(jsonBytes: ByteArray, images: Map<String, File>) {
         if (jsonBytes.size > MAX_JSON_BYTES) {
             throw BackupException(
                 BackupError.TOO_LARGE,
@@ -73,6 +73,19 @@ object BackupArchive {
                 "La copia supera el tamaño máximo permitido"
             )
         }
+    }
+
+    /**
+     * Escribe el ZIP con el JSON y las imágenes indicadas.
+     *
+     * @param output Flujo de salida, posiblemente cifrado.
+     * @param json Contenido de `backup.json`.
+     * @param images Mapa de ruta relativa a archivo de imagen.
+     * @throws BackupException Si la copia supera los límites soportados.
+     */
+    fun write(output: OutputStream, json: String, images: Map<String, File>) {
+        val jsonBytes = json.toByteArray(Charsets.UTF_8)
+        validateForWrite(jsonBytes, images)
 
         ZipOutputStream(BufferedOutputStream(output)).use { zip ->
             zip.putNextEntry(ZipEntry(JSON_ENTRY))
@@ -98,10 +111,18 @@ object BackupArchive {
             var json: String? = null
             val images = mutableMapOf<String, ByteArray>()
             val entryNames = mutableSetOf<String>()
+            var entryCount = 0
             var totalBytes = 0L
 
             while (true) {
                 val entry = zip.nextEntry ?: break
+                entryCount++
+                if (entryCount > MAX_ZIP_ENTRIES) {
+                    throw BackupException(
+                        BackupError.TOO_LARGE,
+                        "La copia contiene demasiadas entradas"
+                    )
+                }
                 val name = entry.name
 
                 if (entry.isDirectory) {
@@ -129,7 +150,7 @@ object BackupArchive {
                         json = bytes.toString(Charsets.UTF_8)
                     }
 
-                    imageNameRegex.matches(name) && !name.contains("..") -> {
+                    BACKUP_IMAGE_NAME_REGEX.matches(name) && !name.contains("..") -> {
                         if (images.size >= MAX_IMAGES) {
                             throw BackupException(
                                 BackupError.TOO_LARGE,

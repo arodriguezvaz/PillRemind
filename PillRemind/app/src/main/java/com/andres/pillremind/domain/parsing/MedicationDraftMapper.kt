@@ -3,6 +3,7 @@ package com.andres.pillremind.domain.parsing
 import com.andres.pillremind.domain.model.CimaMedication
 import com.andres.pillremind.domain.model.DraftSource
 import com.andres.pillremind.domain.model.MedicationDraft
+import java.util.Locale
 
 /**
  * Convierte los datos de CIMA o del OCR de la caja en un borrador editable
@@ -18,18 +19,17 @@ import com.andres.pillremind.domain.model.MedicationDraft
  */
 object MedicationDraftMapper {
 
-    private val doseRegex = Regex(
-        "(\\d{1,4}(?:[.,]\\d+)?)\\s*" +
-            "(mg|g|mcg|µg|μg|microgramos?|miligramos?|mililitros?|ml|ui|%)" +
-            "(?![a-záéíóúüñ])",
-        RegexOption.IGNORE_CASE
-    )
-
-    private val longFormWords = listOf(
-        "COMPRIMID", "CÁPSUL", "CAPSUL", "SUSPENSI", "SOLUCI", "JARABE",
-        "PULVERIZ", "PULSACION", "POLVO", "GRANULADO", "SOBRE", "GOTAS",
-        "PARCH", "SUPOSITOR", "INYECT", "VIAL", "AMPOLLA", "CREMA", "GEL",
-        "POMADA", "COLIRIO"
+    /**
+     * Formas farmacéuticas que marcan el final del nombre corto.
+     *
+     * Exige límite de palabra para no truncar marcas que contienen una forma
+     * como subcadena (por ejemplo `VOLTAREN EMULGEL`, `ANGELIQ` o `ANGELINI`).
+     */
+    private val longFormRegex = Regex(
+        "\\b(?:COMPRIMID|CÁPSUL|CAPSUL|SUSPENSI|SOLUCI|PULVERIZ|PULSACI[ÓO]N|" +
+            "PARCH|SUPOSITOR|INYECT|" +
+            "(?:JARABES?|POLVO|GRANULADO|SOBRES?|GOTAS|VIAL(?:ES)?|AMPOLLAS?|" +
+            "CREMA|GEL(?:ES)?|POMADA|COLIRIO)\\b)"
     )
 
     /**
@@ -114,11 +114,11 @@ object MedicationDraftMapper {
      * completo.
      */
     fun shortName(name: String): String {
-        val upper = name.uppercase()
-        val index = longFormWords
-            .map { upper.indexOf(it) }
-            .filter { it > 0 }
-            .minOrNull()
+        val upper = name.uppercase(Locale.ROOT)
+        val index = longFormRegex.findAll(upper)
+            .firstOrNull { it.range.first > 0 }
+            ?.range
+            ?.first
         val short = if (index != null) {
             name.substring(0, index).trim().trimEnd(',', '-', ' ', '/')
         } else {
@@ -135,9 +135,9 @@ object MedicationDraftMapper {
      */
     internal fun parseDose(dosis: String?): Pair<String, String>? {
         if (dosis.isNullOrBlank()) return null
-        val match = doseRegex.find(dosis) ?: return null
-        val unit = normalizeUnit(match.groupValues[2]) ?: return null
-        return match.groupValues[1] to unit
+        val match = DoseUnitNormalizer.strengthRegex.find(dosis) ?: return null
+        val unit = DoseUnitNormalizer.normalizeUnit(match.groupValues[2]) ?: return null
+        return DoseUnitNormalizer.normalizeNumber(match.groupValues[1]) to unit
     }
 
     /**
@@ -145,7 +145,7 @@ object MedicationDraftMapper {
      */
     internal fun formToIntake(form: String?): Pair<String, String>? {
         if (form.isNullOrBlank()) return null
-        val upper = form.uppercase()
+        val upper = form.uppercase(Locale.ROOT)
         val unit = when {
             upper.contains("COMPRIMID") -> "comprimidos"
             upper.contains("CÁPSUL") || upper.contains("CAPSUL") -> "cápsulas"
@@ -160,15 +160,5 @@ object MedicationDraftMapper {
             else -> return null
         }
         return "1" to unit
-    }
-
-    private fun normalizeUnit(raw: String): String? = when (raw.lowercase()) {
-        "mg", "miligramos", "miligramo" -> "mg"
-        "g", "gramos", "gramo" -> "g"
-        "mcg", "µg", "μg", "microgramos", "microgramo" -> "mcg"
-        "ml", "mililitros", "mililitro" -> "ml"
-        "ui" -> "UI"
-        "%" -> "%"
-        else -> null
     }
 }

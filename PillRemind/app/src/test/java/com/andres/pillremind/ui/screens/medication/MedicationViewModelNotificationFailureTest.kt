@@ -1,8 +1,10 @@
 package com.andres.pillremind.ui.screens.medication
 
-import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
+import com.andres.pillremind.R
 import com.andres.pillremind.data.local.session.SessionManager
+import com.andres.pillremind.data.utils.ImageStore
 import com.andres.pillremind.domain.model.Medication
 import com.andres.pillremind.domain.repository.IntakeRepository
 import com.andres.pillremind.domain.repository.MedicationRepository
@@ -16,7 +18,6 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
-import java.io.File
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -26,6 +27,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -35,13 +37,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Pruebas de los caminos de error de las operaciones que cancelan notificaciones.
- *
- * Se ejecutan con Robolectric porque el ViewModel registra los fallos con
- * `android.util.Log`, que en un test JVM puro es un stub que lanza
- * `RuntimeException`. El invariante que se comprueba es que una operación de
- * base de datos fallida no cancele notificaciones ni invoque el callback de
- * éxito: los datos siguen intactos y sus avisos deben seguir siendo válidos.
+ * Pruebas de los caminos de error de las operaciones que cancelan notificaciones
+ * y gestionan imágenes de medicamentos.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -54,7 +51,7 @@ class MedicationViewModelNotificationFailureTest {
     private val reminderScheduler = mockk<ReminderScheduler>(relaxed = true)
     private val intakeNotifications = mockk<IntakeNotifications>(relaxed = true)
     private val sessionManager = mockk<SessionManager>(relaxed = true)
-    private val context = mockk<Context>(relaxed = true)
+    private val imageStore = mockk<ImageStore>(relaxed = true)
 
     private lateinit var viewModel: MedicationViewModel
 
@@ -80,7 +77,7 @@ class MedicationViewModelNotificationFailureTest {
             intakeRepository = intakeRepository,
             intakeNotifications = intakeNotifications,
             sessionManager = sessionManager,
-            context = context,
+            imageStore = imageStore,
         )
     }
 
@@ -105,12 +102,13 @@ class MedicationViewModelNotificationFailureTest {
         coVerify(exactly = 0) { intakeNotifications.cancelAll(any<Collection<Int>>()) }
         verify(exactly = 0) { reminderScheduler.cancelAlarms(any()) }
         assertFalse(archived)
+        assertEquals(R.string.medication_error_archive, viewModel.errorMessageRes.value)
     }
 
     @Test
     fun `si falla el borrado definitivo no cancela notificaciones ni borra la imagen`() = runTest {
-        val image = File.createTempFile("medication", ".jpg").apply { writeText("foto") }
-        val medicationWithImage = medication.copy(imageUrl = image.absolutePath)
+        val imagePath = "/files/medication_keep.jpg"
+        val medicationWithImage = medication.copy(imageUrl = imagePath)
         coEvery {
             intakeRepository.getFutureIntakesByMedicationId(medication.id, any())
         } returns emptyList()
@@ -123,12 +121,16 @@ class MedicationViewModelNotificationFailureTest {
         viewModel.deleteMedicationPermanently(medicationWithImage) { deleted = true }
 
         coVerify(exactly = 0) { intakeNotifications.cancelAll(any<Collection<Int>>()) }
-        assertTrue(image.exists())
+        coVerify(exactly = 0) { imageStore.delete(any()) }
         assertFalse(deleted)
+        assertEquals(R.string.medication_error_delete, viewModel.errorMessageRes.value)
     }
 
     @Test
-    fun `si falla la actualizacion no cancela las notificaciones anteriores`() = runTest {
+    fun `si falla la actualizacion conserva la imagen anterior y limpia la nueva`() = runTest {
+        val oldPath = "/files/old_med.jpg"
+        val newPath = "/files/new_med.jpg"
+        val newUri = mockk<Uri>()
         val editViewModel = MedicationViewModel(
             savedStateHandle = SavedStateHandle(mapOf("medicationId" to medication.id)),
             medicationRepository = medicationRepository,
@@ -137,9 +139,12 @@ class MedicationViewModelNotificationFailureTest {
             intakeRepository = intakeRepository,
             intakeNotifications = intakeNotifications,
             sessionManager = sessionManager,
-            context = context,
+            imageStore = imageStore,
         )
-        coEvery { medicationRepository.getMedicationByIdOnce(medication.id) } returns medication
+        coEvery {
+            medicationRepository.getMedicationByIdOnce(medication.id)
+        } returns medication.copy(imageUrl = oldPath)
+        coEvery { imageStore.copyToInternalStorage(newUri, "medication") } returns newPath
         coEvery {
             intakeRepository.getFutureIntakesByMedicationId(medication.id, any())
         } returns emptyList()
@@ -151,6 +156,8 @@ class MedicationViewModelNotificationFailureTest {
 
         editViewModel.updateMedication(
             name = medication.name,
+            newPhotoUri = newUri,
+            currentImagePath = oldPath,
             dose = medication.dose,
             unit = medication.unit,
             startDate = medication.startDate,
@@ -161,7 +168,36 @@ class MedicationViewModelNotificationFailureTest {
 
         coVerify(exactly = 0) { intakeNotifications.cancelAll(any<Collection<Int>>()) }
         verify(exactly = 0) { reminderScheduler.cancelAlarms(any()) }
+        coVerify(exactly = 0) { imageStore.delete(oldPath) }
+        coVerify(exactly = 1) { imageStore.delete(newPath) }
         assertFalse(saved)
+        assertEquals(R.string.medication_error_save, editViewModel.errorMessageRes.value)
+    }
+
+    @Test
+    fun `si falla la insercion borra la imagen recien copiada y expone error`() = runTest {
+        val newPath = "/files/new_med.jpg"
+        val newUri = mockk<Uri>()
+        coEvery { imageStore.copyToInternalStorage(newUri, "medication") } returns newPath
+        coEvery {
+            medicationRepository.insertMedicationWithSchedules(any(), any())
+        } throws IllegalStateException("fallo de base de datos")
+        var saved = false
+
+        viewModel.addMedication(
+            nombre = "Enalapril",
+            photoUri = newUri,
+            dose = 10.0,
+            unit = "mg",
+            startDate = medication.startDate,
+            scheduleRules = emptyList(),
+            times = emptyList(),
+            isChronic = true,
+        ) { saved = true }
+
+        coVerify(exactly = 1) { imageStore.delete(newPath) }
+        assertFalse(saved)
+        assertEquals(R.string.medication_error_save, viewModel.errorMessageRes.value)
     }
 
     @Test

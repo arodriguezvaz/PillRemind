@@ -51,10 +51,12 @@ fun AppFormActions(
     onPrimaryClick: () -> Unit,
     modifier: Modifier = Modifier,
     primaryEnabled: Boolean = true,
+    primaryLoading: Boolean = false,
     supportingText: String? = null,
     secondaryIcon: ImageVector? = null,
     secondaryContentDescription: String? = null,
     secondaryContentColor: Color = MaterialTheme.colorScheme.primary,
+    secondaryEnabled: Boolean = true,
     onSecondaryClick: (() -> Unit)? = null,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -70,18 +72,24 @@ fun AppFormActions(
                 modifier = Modifier.weight(1f),
                 size = ButtonSize.Large,
                 enabled = primaryEnabled,
+                isLoading = primaryLoading,
             )
             if (secondaryIcon != null && onSecondaryClick != null) {
                 Spacer(modifier = Modifier.width(AppSpacing.md))
                 Surface(
                     onClick = onSecondaryClick,
+                    enabled = secondaryEnabled,
                     modifier = Modifier
                         .fillMaxHeight()
                         .aspectRatio(1f),
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surface,
-                    contentColor = secondaryContentColor,
-                    shadowElevation = AppElevation,
+                    contentColor = if (secondaryEnabled) {
+                        secondaryContentColor
+                    } else {
+                        secondaryContentColor.copy(alpha = 0.5f)
+                    },
+                    shadowElevation = if (secondaryEnabled) AppElevation else 0.dp,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(

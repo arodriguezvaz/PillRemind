@@ -68,6 +68,7 @@ import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -101,10 +102,11 @@ fun AppPhotoCropDialog(
     val context = LocalContext.current
     var bitmap by remember(sourceUri) { mutableStateOf<Bitmap?>(null) }
     var loadFailed by remember(sourceUri) { mutableStateOf(false) }
+    var isSaving by remember(sourceUri) { mutableStateOf(false) }
 
     LaunchedEffect(sourceUri) {
         loadFailed = false
-        val loaded = runCatching {
+        val loaded = try {
             val request = ImageRequest.Builder(context)
                 .data(sourceUri)
                 .size(MAX_DECODE_SIZE)
@@ -112,13 +114,17 @@ fun AppPhotoCropDialog(
                 .build()
             val result = context.imageLoader.execute(request)
             (result as? SuccessResult)?.drawable?.toBitmap()
-        }.getOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
         bitmap = loaded
         loadFailed = loaded == null
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSaving) onDismiss() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
@@ -132,6 +138,8 @@ fun AppPhotoCropDialog(
             when {
                 currentBitmap != null -> PhotoCropContent(
                     bitmap = currentBitmap,
+                    isSaving = isSaving,
+                    onSavingChange = { isSaving = it },
                     onCancel = onDismiss,
                     onCropped = onCropped,
                 )
@@ -149,6 +157,8 @@ fun AppPhotoCropDialog(
 @Composable
 private fun PhotoCropContent(
     bitmap: Bitmap,
+    isSaving: Boolean,
+    onSavingChange: (Boolean) -> Unit,
     onCancel: () -> Unit,
     onCropped: (Uri) -> Unit,
 ) {
@@ -158,7 +168,6 @@ private fun PhotoCropContent(
     var zoom by rememberSaveable { mutableFloatStateOf(1f) }
     var offsetX by rememberSaveable { mutableFloatStateOf(0f) }
     var offsetY by rememberSaveable { mutableFloatStateOf(0f) }
-    var isSaving by remember { mutableStateOf(false) }
     var saveFailed by remember { mutableStateOf(false) }
     var cropAreaSize by remember { mutableStateOf(IntSize.Zero) }
 
@@ -375,25 +384,28 @@ private fun PhotoCropContent(
                 text = stringResource(R.string.photo_crop_use),
                 onClick = {
                     if (!isSaving) {
-                        isSaving = true
+                        onSavingChange(true)
                         saveFailed = false
                         scope.launch {
-                            val crop = PhotoCropMath.cropRect(
-                                zoom = zoom,
-                                offset = CropOffset(offsetX, offsetY),
-                                imageWidth = bitmap.width,
-                                imageHeight = bitmap.height,
-                                quarterTurns = quarterTurns,
-                                viewportSize = viewportPx,
-                            )
-                            val result = withContext(Dispatchers.IO) {
-                                saveCroppedPhoto(context, bitmap, quarterTurns, crop)
-                            }
-                            isSaving = false
-                            if (result != null) {
-                                onCropped(result)
-                            } else {
-                                saveFailed = true
+                            try {
+                                val crop = PhotoCropMath.cropRect(
+                                    zoom = zoom,
+                                    offset = CropOffset(offsetX, offsetY),
+                                    imageWidth = bitmap.width,
+                                    imageHeight = bitmap.height,
+                                    quarterTurns = quarterTurns,
+                                    viewportSize = viewportPx,
+                                )
+                                val result = withContext(Dispatchers.IO) {
+                                    saveCroppedPhoto(context, bitmap, quarterTurns, crop)
+                                }
+                                if (result != null) {
+                                    onCropped(result)
+                                } else {
+                                    saveFailed = true
+                                }
+                            } finally {
+                                onSavingChange(false)
                             }
                         }
                     }
@@ -469,27 +481,43 @@ private fun saveCroppedPhoto(
         Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
     }
 
-    val square = crop.size.roundToInt()
-        .coerceIn(1, min(rotated.width, rotated.height))
-    val left = crop.left.roundToInt().coerceIn(0, rotated.width - square)
-    val top = crop.top.roundToInt().coerceIn(0, rotated.height - square)
-    val cropped = Bitmap.createBitmap(rotated, left, top, square, square)
-    val output = if (square > MAX_OUTPUT_SIZE) {
-        cropped.scale(MAX_OUTPUT_SIZE, MAX_OUTPUT_SIZE, filter = true)
-    } else {
-        cropped
-    }
+    var cropped: Bitmap? = null
+    var output: Bitmap? = null
+    try {
+        val square = crop.size.roundToInt()
+            .coerceIn(1, min(rotated.width, rotated.height))
+        val left = crop.left.roundToInt().coerceIn(0, rotated.width - square)
+        val top = crop.top.roundToInt().coerceIn(0, rotated.height - square)
+        val croppedBitmap = Bitmap.createBitmap(rotated, left, top, square, square)
+        cropped = croppedBitmap
+        val outputBitmap = if (square > MAX_OUTPUT_SIZE) {
+            croppedBitmap.scale(MAX_OUTPUT_SIZE, MAX_OUTPUT_SIZE, filter = true)
+        } else {
+            croppedBitmap
+        }
+        output = outputBitmap
 
-    val directory = File(context.cacheDir, PHOTO_TEMP_DIR).apply { mkdirs() }
-    val file = File(directory, "crop_${System.currentTimeMillis()}.jpg")
-    val saved = FileOutputStream(file).use { stream ->
-        output.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)
-    }
-    if (saved) {
-        Uri.fromFile(file)
-    } else {
-        file.delete()
-        null
+        val directory = File(context.cacheDir, PHOTO_TEMP_DIR).apply { mkdirs() }
+        val file = File(directory, "crop_${System.currentTimeMillis()}.jpg")
+        val saved = FileOutputStream(file).use { stream ->
+            outputBitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)
+        }
+        if (saved) {
+            Uri.fromFile(file)
+        } else {
+            file.delete()
+            null
+        }
+    } finally {
+        if (output != null && output !== cropped && output !== source) {
+            output.recycle()
+        }
+        if (cropped != null && cropped !== rotated && cropped !== source) {
+            cropped.recycle()
+        }
+        if (rotated !== source) {
+            rotated.recycle()
+        }
     }
 }.getOrNull()
 
@@ -503,6 +531,8 @@ private fun PhotoCropContentPreview() {
                     eraseColor(android.graphics.Color.LTGRAY)
                 }
             },
+            isSaving = false,
+            onSavingChange = {},
             onCancel = {},
             onCropped = {},
         )

@@ -7,17 +7,23 @@ import android.util.Log
 import com.andres.pillremind.data.image.BitmapLoader
 import com.andres.pillremind.domain.parsing.OcrLine
 import com.andres.pillremind.domain.parsing.OcrResult
-import com.google.android.gms.tasks.Tasks
+import com.google.android.gms.tasks.Task
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 /**
  * Implementación de [OcrEngine] con ML Kit Text Recognition.
@@ -32,14 +38,13 @@ class MlKitOcrEngine @Inject constructor(
 
     override suspend fun recognize(uri: Uri): OcrResult? = withContext(Dispatchers.IO) {
         val bitmap = BitmapLoader.decode(context, uri) ?: return@withContext null
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        var recognizer: TextRecognizer? = null
 
         try {
-            val recognized = Tasks.await(
-                recognizer.process(InputImage.fromBitmap(bitmap, 0)),
-                TIMEOUT_SECONDS,
-                TimeUnit.SECONDS
-            )
+            recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            val recognized = withTimeout(TIMEOUT_MS) {
+                recognizer.process(InputImage.fromBitmap(bitmap, 0)).await()
+            }
             val lines = toLines(recognized, bitmap.width, bitmap.height)
             if (isDebug) {
                 Log.d(TAG, "OCR ${lines.size} líneas")
@@ -57,11 +62,27 @@ class MlKitOcrEngine @Inject constructor(
                 }
             }
             OcrResult(text = recognized.text, lines = lines)
-        } catch (e: Exception) {
+        } catch (_: TimeoutCancellationException) {
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             null
         } finally {
-            recognizer.close()
+            recognizer?.close()
             bitmap.recycle()
+        }
+    }
+
+    private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
+        addOnSuccessListener { result ->
+            if (cont.isActive) cont.resume(result)
+        }
+        addOnFailureListener { error ->
+            if (cont.isActive) cont.resumeWithException(error)
+        }
+        addOnCanceledListener {
+            cont.cancel()
         }
     }
 
@@ -96,7 +117,7 @@ class MlKitOcrEngine @Inject constructor(
         get() = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
     private companion object {
-        const val TIMEOUT_SECONDS = 20L
+        const val TIMEOUT_MS = 20_000L
         const val TAG = "PillRemindOcr"
     }
 }

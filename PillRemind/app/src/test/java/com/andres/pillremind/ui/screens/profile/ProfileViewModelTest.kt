@@ -1,11 +1,14 @@
 package com.andres.pillremind.ui.screens.profile
 
-import android.content.Context
+import android.net.Uri
 import com.andres.pillremind.data.local.session.SessionManager
+import com.andres.pillremind.data.utils.ImageStore
 import com.andres.pillremind.domain.model.BloodType
+import com.andres.pillremind.domain.model.Medication
 import com.andres.pillremind.domain.model.Profile
 import com.andres.pillremind.domain.model.Sex
 import com.andres.pillremind.domain.repository.IntakeRepository
+import com.andres.pillremind.domain.repository.MedicationRepository
 import com.andres.pillremind.domain.repository.ProfileRepository
 import com.andres.pillremind.notifications.IntakeNotifications
 import com.andres.pillremind.notifications.ReminderScheduler
@@ -19,6 +22,7 @@ import io.mockk.mockk
 import io.mockk.slot
 import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
@@ -28,23 +32,25 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
 /**
- * Pruebas de la gestión de los datos médicos del perfil.
+ * Pruebas de la gestión de perfiles, sus imágenes y la limpieza al borrar.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileViewModelTest {
 
     private val profileRepository = mockk<ProfileRepository>(relaxed = true)
+    private val medicationRepository = mockk<MedicationRepository>(relaxed = true)
     private val sessionManager = mockk<SessionManager>(relaxed = true)
     private val reminderScheduler = mockk<ReminderScheduler>(relaxed = true)
     private val intakeRepository = mockk<IntakeRepository>()
     private val intakeNotifications = mockk<IntakeNotifications>(relaxed = true)
-    private val context = mockk<Context>(relaxed = true)
+    private val imageStore = mockk<ImageStore>(relaxed = true)
 
     private lateinit var viewModel: ProfileViewModel
 
@@ -57,13 +63,15 @@ class ProfileViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         every { sessionManager.activeUserId } returns flowOf(userId)
         every { sessionManager.activeProfileId } returns flowOf(profileId)
+        every { medicationRepository.getAllMedications(profileId) } returns flowOf(emptyList())
         viewModel = ProfileViewModel(
             profileRepository = profileRepository,
+            medicationRepository = medicationRepository,
             sessionManager = sessionManager,
             reminderScheduler = reminderScheduler,
             intakeRepository = intakeRepository,
             intakeNotifications = intakeNotifications,
-            context = context
+            imageStore = imageStore,
         )
     }
 
@@ -131,6 +139,36 @@ class ProfileViewModelTest {
     }
 
     @Test
+    fun `updateProfile borra la imagen anterior solo despues de confirmar en Room`() = runTest {
+        val oldPath = "/files/old_profile.jpg"
+        val newPath = "/files/new_profile.jpg"
+        val newUri = mockk<Uri>()
+        val currentProfile = Profile(
+            id = profileId,
+            usuarioId = userId,
+            name = "Ana",
+            urlImagen = oldPath,
+        )
+        coEvery { profileRepository.getProfileByIdOnce(profileId) } returns currentProfile
+        coEvery { imageStore.copyToInternalStorage(newUri, "profile") } returns newPath
+        coEvery { profileRepository.updateProfile(any()) } just Runs
+        var savedPath: String? = null
+
+        viewModel.updateProfile(
+            nombre = "Ana",
+            newPhotoUri = newUri,
+            currentImagePath = oldPath,
+        ) { savedPath = it }
+
+        coVerifyOrder {
+            imageStore.copyToInternalStorage(newUri, "profile")
+            profileRepository.updateProfile(any())
+            imageStore.delete(oldPath)
+        }
+        assertEquals(newPath, savedPath)
+    }
+
+    @Test
     fun `deleteProfile cancela las alarmas y notificaciones del perfil`() = runTest {
         val profile = Profile(id = profileId, usuarioId = userId, name = "Ana")
         coEvery { intakeRepository.getIntakeIdsByProfileId(profileId) } returns listOf(11, 12)
@@ -147,8 +185,35 @@ class ProfileViewModelTest {
     }
 
     @Test
-    fun `deleteProfile guarda los IDs antes del borrado y cancela despues`() = runTest {
-        val profile = Profile(id = profileId, usuarioId = userId, name = "Ana")
+    fun `deleteProfile borra la foto del perfil y las fotos de sus medicamentos tras Room`() = runTest {
+        val profile = Profile(
+            id = profileId,
+            usuarioId = userId,
+            name = "Ana",
+            urlImagen = "/files/profile_ana.jpg",
+        )
+        val activeMed = Medication(
+            id = 1,
+            profileId = profileId,
+            name = "Enalapril",
+            imageUrl = "/files/med_1.jpg",
+            dose = 10.0,
+            unit = "mg",
+            startDate = LocalDate.of(2026, 1, 1),
+        )
+        val archivedMed = Medication(
+            id = 2,
+            profileId = profileId,
+            name = "Ibuprofeno",
+            imageUrl = "/files/med_2.jpg",
+            dose = 600.0,
+            unit = "mg",
+            startDate = LocalDate.of(2026, 1, 1),
+            deletedAt = LocalDateTime.of(2026, 2, 1, 10, 0),
+        )
+        every { medicationRepository.getAllMedications(profileId) } returns flowOf(
+            listOf(activeMed, archivedMed)
+        )
         coEvery { intakeRepository.getIntakeIdsByProfileId(profileId) } returns listOf(11, 12)
         coEvery { reminderScheduler.cancelFutureForProfile(profileId) } returns Unit
         coEvery { profileRepository.deleteProfile(profile) } just Runs
@@ -157,8 +222,28 @@ class ProfileViewModelTest {
 
         coVerifyOrder {
             intakeRepository.getIntakeIdsByProfileId(profileId)
+            medicationRepository.getAllMedications(profileId)
             profileRepository.deleteProfile(profile)
+            imageStore.deleteAll(listOf("/files/med_1.jpg", "/files/med_2.jpg", "/files/profile_ana.jpg"))
             intakeNotifications.cancelAll(listOf(11, 12))
         }
+    }
+
+    @Test
+    fun `addProfile ignora doble pulsacion mientras hay un guardado en curso`() = runTest {
+        val gate = CompletableDeferred<Long>()
+        coEvery { profileRepository.insertProfile(any()) } coAnswers { gate.await() }
+        var savedCount = 0
+
+        viewModel.addProfile(nombre = "Luis") { savedCount++ }
+        assertTrue(viewModel.isSaving.value)
+
+        viewModel.addProfile(nombre = "Luis") { savedCount++ }
+
+        gate.complete(1L)
+
+        assertFalse(viewModel.isSaving.value)
+        assertEquals(1, savedCount)
+        coVerify(exactly = 1) { profileRepository.insertProfile(any()) }
     }
 }

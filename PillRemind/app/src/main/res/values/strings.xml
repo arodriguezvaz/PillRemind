@@ -643,4 +643,10 @@
     <string name="delete_time">Eliminar</string>
     <string name="edit_time">Editar hora</string>
     <string name="add_time">Añadir hora</string>
+    <string name="medication_error_save">No se pudo guardar el medicamento. Inténtalo de nuevo.</string>
+    <string name="medication_error_archive">No se pudo archivar el medicamento. Inténtalo de nuevo.</string>
+    <string name="medication_error_restore">No se pudo desarchivar el medicamento. Inténtalo de nuevo.</string>
+    <string name="medication_error_delete">No se pudo eliminar el medicamento. Inténtalo de nuevo.</string>
+    <string name="profile_error_save">No se pudo guardar el perfil. Inténtalo de nuevo.</string>
+    <string name="profile_error_delete">No se pudo eliminar el perfil. Inténtalo de nuevo.</string>
 </resources>

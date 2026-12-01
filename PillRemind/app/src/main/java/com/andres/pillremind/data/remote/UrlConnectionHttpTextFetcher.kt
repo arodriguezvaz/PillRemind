@@ -36,11 +36,8 @@ class UrlConnectionHttpTextFetcher @Inject constructor() : HttpTextFetcher {
                 throw IOException("Respuesta de actualización demasiado grande")
             }
 
-            val body = connection.inputStream.bufferedReader().use { it.readText() }
-            if (body.length > MAX_RESPONSE_CHARS) {
-                throw IOException("Respuesta de actualización demasiado grande")
-            }
-            body
+            readBoundedUtf8(connection.inputStream, MAX_RESPONSE_CHARS)
+                ?: throw IOException("Respuesta de actualización demasiado grande")
         } finally {
             connection.disconnect()
         }

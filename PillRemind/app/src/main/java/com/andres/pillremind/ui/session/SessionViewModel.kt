@@ -1,11 +1,13 @@
 package com.andres.pillremind.ui.session
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.andres.pillremind.data.local.session.SessionManager
 import com.andres.pillremind.domain.repository.UserRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -24,6 +26,8 @@ class SessionViewModel @Inject constructor(
     private val usuarioRepository: UserRepository
 ) : ViewModel() {
 
+    private var isSelectingProfile = false
+
     init {
         inicializarSesion()
     }
@@ -33,24 +37,42 @@ class SessionViewModel @Inject constructor(
      */
     private fun inicializarSesion() {
         viewModelScope.launch {
-            usuarioRepository.crearUserInvitado()
-            usuarioRepository.getUser()?.let { user ->
-                sessionManager.setActiveUser(user.id)
+            try {
+                usuarioRepository.crearUserInvitado()
+                usuarioRepository.getUser()?.let { user ->
+                    sessionManager.setActiveUser(user.id)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("SessionViewModel", "Error inicializando la sesión local", e)
             }
         }
     }
 
     /**
-     * Establece el perfil activo por su identificador.
+     * Establece el perfil activo por su identificador y ejecuta [onSaved] una
+     * vez persistido en DataStore.
      *
-     * Esta operación se ejecuta en el scope del ViewModel y delega la persistencia
-     * en [SessionManager].
+     * Evita carreras ante doble pulsación rápida sobre la lista de perfiles.
      *
      * @param id Identificador del perfil que se desea activar.
+     * @param onSaved Callback ejecutado tras guardar el perfil activo.
      */
-    fun setActiveProfile(id: Int) {
+    fun setActiveProfile(id: Int, onSaved: () -> Unit = {}) {
+        if (isSelectingProfile) return
+        isSelectingProfile = true
         viewModelScope.launch {
-            sessionManager.setActiveProfile(id)
+            try {
+                sessionManager.setActiveProfile(id)
+                onSaved()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("SessionViewModel", "Error activando el perfil $id", e)
+            } finally {
+                isSelectingProfile = false
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.andres.pillremind.ui.screens.home
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.andres.pillremind.data.local.session.SessionManager
@@ -15,6 +16,7 @@ import com.andres.pillremind.notifications.IntakeNotifications
 import com.andres.pillremind.notifications.ReminderScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -66,9 +68,17 @@ class HomeViewModel @Inject constructor(
     private val reminderScheduler: ReminderScheduler,
     private val intakeNotifications: IntakeNotifications,
 ) : ViewModel() {
+    private val togglingIntakeIds = mutableSetOf<Int>()
+
     init {
         viewModelScope.launch {
-            reminderScheduler.generateWindow()
+            try {
+                reminderScheduler.generateWindow()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("HomeViewModel", "No se pudo refrescar la ventana de recordatorios", e)
+            }
         }
     }
 
@@ -208,16 +218,21 @@ class HomeViewModel @Inject constructor(
             )
 
     fun tomarIntake(intake: IntakeWithMedication) {
+        if (!togglingIntakeIds.add(intake.intakeId)) return
         viewModelScope.launch {
-            val hoy = LocalDateTime.now()
-            val nuevaTomadoHoy = if (intake.takenAt == null) hoy else null
-            intakeRepository.markTaken(intake.intakeId, nuevaTomadoHoy)
+            try {
+                val hoy = LocalDateTime.now()
+                val nuevaTomadoHoy = if (intake.takenAt == null) hoy else null
+                intakeRepository.markTaken(intake.intakeId, nuevaTomadoHoy)
 
-            // Si la toma estaba pendiente, su recordatorio deja de ser válido.
-            // Al deshacerla no hay nada que cancelar: la notificación ya se
-            // eliminó cuando se marcó (desde aquí o desde la propia notificación).
-            if (nuevaTomadoHoy != null) {
-                intakeNotifications.cancel(intake.intakeId)
+                // Si la toma estaba pendiente, su recordatorio deja de ser válido.
+                // Al deshacerla no hay nada que cancelar: la notificación ya se
+                // eliminó cuando se marcó (desde aquí o desde la propia notificación).
+                if (nuevaTomadoHoy != null) {
+                    intakeNotifications.cancel(intake.intakeId)
+                }
+            } finally {
+                togglingIntakeIds.remove(intake.intakeId)
             }
         }
     }

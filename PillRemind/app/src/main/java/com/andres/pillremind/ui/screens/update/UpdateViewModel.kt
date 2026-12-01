@@ -7,6 +7,7 @@ import com.andres.pillremind.domain.model.UpdateStatus
 import com.andres.pillremind.domain.repository.UpdateRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -83,7 +84,13 @@ class UpdateViewModel @Inject constructor(
      * silenciosa.
      */
     private suspend fun checkIfNeeded() {
-        val lastCheckAt = repository.lastCheckAt.first()
+        val lastCheckAt = try {
+            repository.lastCheckAt.first()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return
+        }
         val now = System.currentTimeMillis()
         if (lastCheckAt != null && now - lastCheckAt < CHECK_INTERVAL_MS) {
             return
