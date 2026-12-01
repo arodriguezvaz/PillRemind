@@ -6,12 +6,15 @@ import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.Intake
 import com.andres.pillremind.domain.repository.IntakeRepository
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.just
 import io.mockk.mockk
+import java.time.LocalDateTime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -57,6 +60,7 @@ class MarkAsTakenHandlerTest {
     @Test
     fun `marca la toma y cancela la notificacion`() = runTest {
         postNotification()
+        coEvery { intakeRepository.getIntakeById(INTAKE_ID) } returns createIntake()
         coEvery { intakeRepository.markTaken(INTAKE_ID, any()) } just Runs
 
         handler.handle(INTAKE_ID)
@@ -66,15 +70,30 @@ class MarkAsTakenHandlerTest {
     }
 
     @Test
-    fun `ignora un identificador invalido`() = runTest {
+    fun `ignora identificadores no positivos`() = runTest {
         handler.handle(-1)
+        handler.handle(0)
+
+        coVerify(exactly = 0) { intakeRepository.getIntakeById(any()) }
+        coVerify(exactly = 0) { intakeRepository.markTaken(any(), any()) }
+    }
+
+    @Test
+    fun `no sobrescribe takenAt si la toma ya estaba registrada`() = runTest {
+        postNotification()
+        coEvery { intakeRepository.getIntakeById(INTAKE_ID) } returns
+            createIntake(takenAt = LocalDateTime.of(2026, 10, 29, 9, 5))
+
+        handler.handle(INTAKE_ID)
 
         coVerify(exactly = 0) { intakeRepository.markTaken(any(), any()) }
+        assertEquals(0, shadowOf(notificationManager).size())
     }
 
     @Test
     fun `no propaga errores del repositorio`() = runTest {
         postNotification()
+        coEvery { intakeRepository.getIntakeById(INTAKE_ID) } returns createIntake()
         coEvery { intakeRepository.markTaken(INTAKE_ID, any()) } throws
             IllegalStateException("fallo")
 
@@ -83,6 +102,21 @@ class MarkAsTakenHandlerTest {
         coVerify(exactly = 1) { intakeRepository.markTaken(INTAKE_ID, any()) }
         assertEquals(1, shadowOf(notificationManager).size())
     }
+
+    @Test(expected = CancellationException::class)
+    fun `propaga CancellationException`() = runTest {
+        coEvery { intakeRepository.getIntakeById(INTAKE_ID) } throws
+            CancellationException("cancelado")
+
+        handler.handle(INTAKE_ID)
+    }
+
+    private fun createIntake(takenAt: LocalDateTime? = null) = Intake(
+        id = INTAKE_ID,
+        medicationId = 10,
+        scheduledAt = LocalDateTime.of(2026, 10, 29, 9, 0),
+        takenAt = takenAt
+    )
 
     private fun postNotification() {
         val notification = NotificationCompat.Builder(context, NotificationChannels.REMINDERS)
