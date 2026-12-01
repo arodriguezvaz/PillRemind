@@ -7,6 +7,7 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.net.Uri
+import androidx.core.graphics.createBitmap
 import com.andres.pillremind.data.image.BitmapLoader
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.vision.barcode.BarcodeScanner
@@ -99,7 +100,7 @@ class MlKitBarcodeEngine @Inject constructor(
             )
         )
         val paint = Paint().apply { colorFilter = ColorMatrixColorFilter(matrix) }
-        val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val result = createBitmap(source.width, source.height)
         Canvas(result).drawBitmap(source, 0f, 0f, paint)
         return result
     }
