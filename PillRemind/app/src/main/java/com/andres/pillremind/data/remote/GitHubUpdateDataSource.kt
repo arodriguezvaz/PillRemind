@@ -51,8 +51,8 @@ class GitHubUpdateDataSource @Inject constructor(
         if (versionName.isEmpty() || versionName.length > MAX_VERSION_NAME_LENGTH) {
             throw UpdateFormatException("versionName inválido")
         }
-        validateRepositoryUrl(payload.apkUrl, APK_PATH_MARKER)
-        validateRepositoryUrl(payload.releaseUrl, RELEASE_PATH_MARKER)
+        validateRepositoryUrl(payload.apkUrl, APK_PATH_REGEX)
+        validateRepositoryUrl(payload.releaseUrl, RELEASE_PATH_REGEX)
 
         return UpdateInfo(
             versionCode = payload.versionCode,
@@ -65,9 +65,9 @@ class GitHubUpdateDataSource @Inject constructor(
 
     /**
      * Comprueba que la URL sea HTTPS y pertenezca a las releases del
-     * repositorio oficial.
+     * repositorio oficial, sin consultas, fragmentos ni secuencias de recorrido.
      */
-    private fun validateRepositoryUrl(url: String, pathMarker: String) {
+    private fun validateRepositoryUrl(url: String, expectedPathRegex: Regex) {
         val uri = try {
             URI(url)
         } catch (e: Exception) {
@@ -77,13 +77,23 @@ class GitHubUpdateDataSource @Inject constructor(
         if (uri.scheme != "https" ||
             uri.host != GITHUB_HOST ||
             uri.userInfo != null ||
-            uri.port != -1
+            uri.port != -1 ||
+            uri.rawQuery != null ||
+            uri.rawFragment != null
         ) {
             throw UpdateFormatException("URL de actualización no permitida")
         }
 
-        val path = uri.path.orEmpty()
-        if (!path.startsWith(REPOSITORY_RELEASES_PATH) || !path.contains(pathMarker)) {
+        val rawPathLower = uri.rawPath.orEmpty().lowercase()
+        if (rawPathLower.contains("..") ||
+            rawPathLower.contains("%2e") ||
+            rawPathLower.contains("%2f")
+        ) {
+            throw UpdateFormatException("URL de actualización no permitida")
+        }
+
+        val normalizedPath = uri.normalize().path.orEmpty()
+        if (!expectedPathRegex.matches(normalizedPath)) {
             throw UpdateFormatException("URL de actualización no permitida")
         }
     }
@@ -106,10 +116,14 @@ class GitHubUpdateDataSource @Inject constructor(
             "https://github.com/arodriguezvaz/PillRemind/releases/latest/download/update.json"
 
         const val GITHUB_HOST = "github.com"
-        const val REPOSITORY_RELEASES_PATH = "/arodriguezvaz/PillRemind/releases/"
-        const val APK_PATH_MARKER = "/download/"
-        const val RELEASE_PATH_MARKER = "/tag/"
         const val MAX_VERSION_NAME_LENGTH = 32
+
+        val APK_PATH_REGEX = Regex(
+            "^/arodriguezvaz/PillRemind/releases/download/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\\.apk$"
+        )
+        val RELEASE_PATH_REGEX = Regex(
+            "^/arodriguezvaz/PillRemind/releases/tag/[A-Za-z0-9._-]+$"
+        )
 
         val json = Json { ignoreUnknownKeys = true }
     }

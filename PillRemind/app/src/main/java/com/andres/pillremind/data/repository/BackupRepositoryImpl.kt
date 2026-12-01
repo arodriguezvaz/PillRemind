@@ -21,6 +21,7 @@ import com.andres.pillremind.notifications.IntakeNotifications
 import com.andres.pillremind.notifications.ReminderScheduler
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.LocalDateTime
@@ -71,6 +72,8 @@ class BackupRepositoryImpl @Inject constructor(
             val archiveImages = archivePaths.entries.associate { (absolutePath, archivePath) ->
                 archivePath to imageFiles.getValue(absolutePath)
             }
+            val json = BackupSerializer.encode(file)
+            BackupArchive.validateForWrite(json.toByteArray(Charsets.UTF_8), archiveImages)
 
             BackupCrypto.writeHeader(output, encrypted = password != null)
             val payload = if (password != null) {
@@ -78,7 +81,7 @@ class BackupRepositoryImpl @Inject constructor(
             } else {
                 output
             }
-            BackupArchive.write(payload, BackupSerializer.encode(file), archiveImages)
+            BackupArchive.write(payload, json, archiveImages)
         }
 
     override suspend fun importFrom(input: InputStream, password: CharArray?) =
@@ -95,11 +98,14 @@ class BackupRepositoryImpl @Inject constructor(
                 input
             }
 
-            val contents = try {
+            val payloadBytes = try {
                 // Se lee el payload completo para que GCM valide la etiqueta de
                 // integridad antes de interpretar el ZIP.
-                val payloadBytes = payload.use { it.readBytes() }
-                BackupArchive.read(ByteArrayInputStream(payloadBytes))
+                readBoundedBytes(payload, MAX_CONTAINER_BYTES)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BackupException) {
+                throw e
             } catch (e: Exception) {
                 if (header.encrypted) {
                     throw BackupException(
@@ -108,7 +114,20 @@ class BackupRepositoryImpl @Inject constructor(
                         e
                     )
                 }
-                if (e is BackupException) throw e
+                throw BackupException(
+                    BackupError.CORRUPTED,
+                    "El archivo de copia está dañado",
+                    e
+                )
+            }
+
+            val contents = try {
+                BackupArchive.read(ByteArrayInputStream(payloadBytes))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BackupException) {
+                throw e
+            } catch (e: Exception) {
                 throw BackupException(
                     BackupError.CORRUPTED,
                     "El archivo de copia está dañado",
@@ -133,24 +152,25 @@ class BackupRepositoryImpl @Inject constructor(
 
             val imagesToRestore = contents.images.filterKeys { it in referencedImages }
 
-            val oldImages = database.withTransaction {
-                (
-                    backupDao.getProfilesOnce().mapNotNull { it.imageUrl } +
-                        backupDao.getMedicationsOnce().mapNotNull { it.imageUrl }
-                    ).toSet()
-            }
-            val oldFutureIntakeIds = backupDao.getFutureIntakeIds(LocalDateTime.now())
-
             val newImages = imageStore.restoreImages(imagesToRestore)
             val entities = try {
                 backup.toEntities(newImages)
+            } catch (e: CancellationException) {
+                imageStore.deleteImages(newImages.values)
+                throw e
             } catch (e: Exception) {
                 imageStore.deleteImages(newImages.values)
                 throw e
             }
 
-            try {
+            val (oldImages, oldFutureIntakeIds) = try {
                 database.withTransaction {
+                    val previousImages = (
+                        backupDao.getProfilesOnce().mapNotNull { it.imageUrl } +
+                            backupDao.getMedicationsOnce().mapNotNull { it.imageUrl }
+                        ).toSet()
+                    val previousFutureIntakeIds = backupDao.getFutureIntakeIds(LocalDateTime.now())
+
                     backupDao.deleteIntakes()
                     backupDao.deleteSchedules()
                     backupDao.deleteMedications()
@@ -162,7 +182,12 @@ class BackupRepositoryImpl @Inject constructor(
                     backupDao.insertMedications(entities.medications)
                     backupDao.insertSchedules(entities.schedules)
                     backupDao.insertIntakes(entities.intakes)
+
+                    previousImages to previousFutureIntakeIds
                 }
+            } catch (e: CancellationException) {
+                imageStore.deleteImages(newImages.values)
+                throw e
             } catch (e: Exception) {
                 imageStore.deleteImages(newImages.values)
                 throw BackupException(
@@ -178,9 +203,7 @@ class BackupRepositoryImpl @Inject constructor(
             // apuntar a IDs reutilizados por las tomas importadas (BUG-06).
             intakeNotifications.cancelAll()
 
-            sessionManager.clearActiveProfile()
-            sessionManager.setActiveUser(entities.users.first().id)
-            sessionManager.clearLastGeneratedDate()
+            sessionManager.resetAfterBackupImport(entities.users.first().id)
 
             try {
                 reminderScheduler.generateWindow()
@@ -197,8 +220,34 @@ class BackupRepositoryImpl @Inject constructor(
             imageStore.deleteImages(oldImages - newImages.values.toSet())
         }
 
+    private fun readBoundedBytes(input: InputStream, maxBytes: Long): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(BUFFER_SIZE)
+        var total = 0L
+        input.use { stream ->
+            while (true) {
+                val read = stream.read(buffer)
+                if (read == -1) break
+                total += read
+                if (total > maxBytes) {
+                    throw BackupException(
+                        BackupError.TOO_LARGE,
+                        "El archivo de copia supera el tamaño máximo permitido"
+                    )
+                }
+                output.write(buffer, 0, read)
+            }
+        }
+        return output.toByteArray()
+    }
+
     private fun appVersion(): String =
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull() ?: "1.0"
+
+    internal companion object {
+        const val MAX_CONTAINER_BYTES = 55L * 1024 * 1024
+        private const val BUFFER_SIZE = 8 * 1024
+    }
 }

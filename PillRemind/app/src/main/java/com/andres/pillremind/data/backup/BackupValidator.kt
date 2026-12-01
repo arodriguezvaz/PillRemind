@@ -11,9 +11,6 @@ import java.time.LocalDateTime
  */
 object BackupValidator {
 
-    private val imagePathRegex =
-        Regex("^images/[A-Za-z0-9._-]+\\.(jpg|jpeg|png|webp)$", RegexOption.IGNORE_CASE)
-
     /**
      * Valida una copia completa.
      *
@@ -142,7 +139,7 @@ object BackupValidator {
 
     private fun validateImagePath(path: String?, owner: String) {
         if (path == null) return
-        if (!imagePathRegex.matches(path) || path.contains("..")) {
+        if (!BackupArchive.BACKUP_IMAGE_NAME_REGEX.matches(path) || path.contains("..")) {
             throw invalidData("Ruta de imagen inválida en $owner")
         }
     }

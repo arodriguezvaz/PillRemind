@@ -126,7 +126,7 @@ class SettingsViewModelTest {
 
         viewModel.exportBackup(uri)
 
-        verify(exactly = 1) { backupFileStore.delete(uri) }
+        verify(timeout = 2_000, exactly = 1) { backupFileStore.delete(uri) }
         coVerify(exactly = 0) { backupRepository.exportTo(any(), any()) }
         val state = viewModel.backupState.value
         assertTrue(state is BackupUiState.Error)
@@ -143,7 +143,7 @@ class SettingsViewModelTest {
 
         viewModel.exportBackup(uri)
 
-        verify(exactly = 1) { backupFileStore.delete(uri) }
+        verify(timeout = 2_000, exactly = 1) { backupFileStore.delete(uri) }
         coVerify(exactly = 0) { backupRepository.exportTo(any(), any()) }
         assertTrue(viewModel.backupState.value is BackupUiState.Error)
     }

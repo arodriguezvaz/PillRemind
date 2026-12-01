@@ -9,6 +9,7 @@ import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -88,6 +89,35 @@ class PdfTextExtractorTest {
         }
 
         assertEquals(MedicationImportError.CORRUPT, exception.error)
+    }
+
+    @Test
+    fun `rechaza un flujo que supera el limite de bytes`() {
+        val oversized = object : InputStream() {
+            private var remaining = PdfTextExtractor.MAX_PDF_BYTES + 1024L
+
+            override fun read(): Int {
+                if (remaining <= 0L) return -1
+                remaining--
+                return 0
+            }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (remaining <= 0L) return -1
+                val count = minOf(len.toLong(), remaining).toInt()
+                b.fill(0, off, off + count)
+                remaining -= count
+                return count
+            }
+        }
+
+        val exception = assertThrows(PdfImportException::class.java) {
+            runBlocking {
+                extractor.extract(oversized)
+            }
+        }
+
+        assertEquals(MedicationImportError.TOO_LARGE, exception.error)
     }
 
     private fun textPdf(text: String): ByteArray = documentBytes { document ->
