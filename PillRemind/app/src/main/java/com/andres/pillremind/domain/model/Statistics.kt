@@ -239,7 +239,7 @@ fun List<StatisticsIntake>.toStatisticsReport(
     chartDays: Int = 7
 ): StatisticsReport {
     val statuses = map { it to it.status(now) }
-    val summary = toStatisticsSummary(now)
+    val summary = statuses.toSummary()
 
     val byMedication = statuses
         .groupBy { (intake, _) -> intake.medicationId }
@@ -247,6 +247,7 @@ fun List<StatisticsIntake>.toStatisticsReport(
             val latest = entries.maxByOrNull { (intake, _) -> intake.scheduledAt }
                 ?.first
                 ?: entries.first().first
+            val counts = entries.toSummary()
             MedicationStatistics(
                 medicationId = latest.medicationId,
                 medicationName = latest.medicationName,
@@ -254,9 +255,9 @@ fun List<StatisticsIntake>.toStatisticsReport(
                 unit = latest.unit,
                 imageUrl = latest.imageUrl,
                 isArchived = latest.isArchived,
-                taken = entries.count { (_, status) -> status == StatisticsStatus.TAKEN },
-                missed = entries.count { (_, status) -> status == StatisticsStatus.MISSED },
-                pending = entries.count { (_, status) -> status == StatisticsStatus.PENDING }
+                taken = counts.taken,
+                missed = counts.missed,
+                pending = counts.pending
             )
         }
         .sortedWith(
@@ -270,12 +271,12 @@ fun List<StatisticsIntake>.toStatisticsReport(
     val byDate = statuses.groupBy { (intake, _) -> intake.scheduledAt.toLocalDate() }
     val dailyStatistics = (0 until safeChartDays).map { offset ->
         val date = startDate.plusDays(offset.toLong())
-        val dayEntries = byDate[date].orEmpty()
+        val counts = byDate[date].orEmpty().toSummary()
         DailyStatistics(
             date = date,
-            taken = dayEntries.count { (_, status) -> status == StatisticsStatus.TAKEN },
-            missed = dayEntries.count { (_, status) -> status == StatisticsStatus.MISSED },
-            pending = dayEntries.count { (_, status) -> status == StatisticsStatus.PENDING }
+            taken = counts.taken,
+            missed = counts.missed,
+            pending = counts.pending
         )
     }
 
@@ -290,6 +291,25 @@ fun List<StatisticsIntake>.toStatisticsReport(
         dailyStatistics = dailyStatistics,
         history = history
     )
+}
+
+/**
+ * Cuenta las tomas tomadas, sin registrar y pendientes en una única pasada.
+ */
+private fun List<Pair<StatisticsIntake, StatisticsStatus>>.toSummary(): StatisticsSummary {
+    var taken = 0
+    var missed = 0
+    var pending = 0
+
+    for ((_, status) in this) {
+        when (status) {
+            StatisticsStatus.TAKEN -> taken++
+            StatisticsStatus.MISSED -> missed++
+            StatisticsStatus.PENDING -> pending++
+        }
+    }
+
+    return StatisticsSummary(taken = taken, missed = missed, pending = pending)
 }
 
 /**
