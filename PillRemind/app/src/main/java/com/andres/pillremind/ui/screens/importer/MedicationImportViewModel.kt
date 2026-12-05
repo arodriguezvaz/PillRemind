@@ -1,14 +1,11 @@
 package com.andres.pillremind.ui.screens.importer
 
 import android.net.Uri
-import android.util.Log
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.andres.pillremind.R
 import com.andres.pillremind.data.local.session.SessionManager
-import com.andres.pillremind.data.pdf.MedicationImportFileStore
-import com.andres.pillremind.di.IoDispatcher
 import com.andres.pillremind.domain.model.ImportedMedication
 import com.andres.pillremind.domain.model.Medication
 import com.andres.pillremind.domain.model.MedicationImportError
@@ -16,15 +13,12 @@ import com.andres.pillremind.domain.model.MedicationImportResult
 import com.andres.pillremind.domain.model.MedicationImportStatus
 import com.andres.pillremind.domain.model.MedicationImportWarning
 import com.andres.pillremind.domain.model.ScheduleRule
-import com.andres.pillremind.domain.repository.MedicationImportRepository
 import com.andres.pillremind.domain.repository.MedicationRepository
-import com.andres.pillremind.notifications.ReminderScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import java.time.LocalTime
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,7 +26,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Etapa actual de la importación.
@@ -87,16 +80,15 @@ data class MedicationImportUiState(
 }
 
 /**
- * Orquesta la lectura del PDF, la revisión y el alta masiva.
+ * Mantiene el estado de la pantalla de importación y delega la lectura del
+ * PDF en [ImportPdfReader] y el guardado masivo en [ImportSaveCoordinator].
  */
 @HiltViewModel
 class MedicationImportViewModel @Inject constructor(
-    private val importRepository: MedicationImportRepository,
+    private val pdfReader: ImportPdfReader,
+    private val saveCoordinator: ImportSaveCoordinator,
     private val medicationRepository: MedicationRepository,
-    private val fileStore: MedicationImportFileStore,
-    private val reminderScheduler: ReminderScheduler,
     private val sessionManager: SessionManager,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(MedicationImportUiState())
@@ -121,28 +113,13 @@ class MedicationImportViewModel @Inject constructor(
             }
 
             try {
-                val size = withContext(ioDispatcher) { fileStore.size(uri) }
-                if (size != null && size > MAX_PDF_BYTES) {
-                    failReading(R.string.medication_import_error_too_large)
-                    return@launch
-                }
-
-                val result = withContext(ioDispatcher) {
-                    val input = fileStore.openInput(uri)
-                    if (input == null) {
-                        MedicationImportResult.Error(MedicationImportError.IO)
-                    } else {
-                        input.use { importRepository.parsePdf(it) }
-                    }
-                }
-
-                when (result) {
+                when (val result = pdfReader.read(uri)) {
                     is MedicationImportResult.Success -> loadReview(result.medications)
                     is MedicationImportResult.Error -> failReading(result.error.messageRes())
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 failReading(R.string.medication_import_error_generic)
             }
         }
@@ -190,9 +167,6 @@ class MedicationImportViewModel @Inject constructor(
 
     /**
      * Fuerza la inclusión de un medicamento que ya existe.
-     *
-     * La UI lo pide después de confirmar el aviso que aparece al tocar el
-     * checkbox de un duplicado.
      */
     fun forceSelect(key: String) {
         _state.update { state ->
@@ -269,85 +243,28 @@ class MedicationImportViewModel @Inject constructor(
 
             val profileId = sessionManager.activeProfileId.firstOrNull()
             if (profileId == null) {
-                _state.update {
-                    it.copy(
-                        isSaving = false,
-                        errorRes = R.string.medication_import_error_no_profile
-                    )
-                }
+                failSaving(R.string.medication_import_error_no_profile)
                 return@launch
             }
 
-            val invalid = selected.any { item ->
-                !MedicationImportReconciler.isValidEntry(
-                    name = item.name,
-                    doseText = item.doseText,
-                    unit = item.unit,
-                    scheduleRules = item.scheduleRules,
-                    times = item.times
-                )
-            }
-            if (invalid) {
-                _state.update {
+            when (val result = saveCoordinator.save(selected, profileId, current.startDate)) {
+                is ImportSaveResult.Success -> _state.update {
                     it.copy(
+                        stage = MedicationImportStage.SAVED,
                         isSaving = false,
-                        errorRes = R.string.medication_import_error_generic
+                        savedCount = result.count,
+                        errorRes = null
                     )
                 }
-                return@launch
-            }
 
-            val bundles = MedicationImportReconciler.buildMedicationsWithSchedules(
-                selected = selected,
-                profileId = profileId,
-                startDate = current.startDate
-            )
+                ImportSaveResult.NoProfile ->
+                    failSaving(R.string.medication_import_error_no_profile)
 
-            if (bundles.isEmpty()) {
-                _state.update {
-                    it.copy(
-                        isSaving = false,
-                        errorRes = R.string.medication_import_error_generic
-                    )
-                }
-                return@launch
-            }
+                ImportSaveResult.Invalid, ImportSaveResult.Empty ->
+                    failSaving(R.string.medication_import_error_generic)
 
-            val saved = try {
-                medicationRepository.insertMedicationsWithSchedules(bundles)
-                true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e("PillDebug", "No se pudieron importar los medicamentos", e)
-                false
-            }
-
-            if (!saved) {
-                _state.update {
-                    it.copy(
-                        isSaving = false,
-                        errorRes = R.string.medication_import_error_save
-                    )
-                }
-                return@launch
-            }
-
-            try {
-                reminderScheduler.generateWindow()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e("PillDebug", "No se pudieron generar las tomas importadas", e)
-            }
-
-            _state.update {
-                it.copy(
-                    stage = MedicationImportStage.SAVED,
-                    isSaving = false,
-                    savedCount = bundles.size,
-                    errorRes = null
-                )
+                ImportSaveResult.Failed ->
+                    failSaving(R.string.medication_import_error_save)
             }
         }
     }
@@ -379,6 +296,10 @@ class MedicationImportViewModel @Inject constructor(
         }
     }
 
+    private fun failSaving(@StringRes messageRes: Int) {
+        _state.update { it.copy(isSaving = false, errorRes = messageRes) }
+    }
+
     private fun MedicationImportError.messageRes(): Int = when (this) {
         MedicationImportError.NO_TEXT -> R.string.medication_import_error_no_text
         MedicationImportError.NO_MEDICATIONS -> R.string.medication_import_error_no_medications
@@ -387,9 +308,5 @@ class MedicationImportViewModel @Inject constructor(
         MedicationImportError.TOO_MANY_PAGES -> R.string.medication_import_error_too_many_pages
         MedicationImportError.CORRUPT -> R.string.medication_import_error_corrupt
         MedicationImportError.IO -> R.string.medication_import_error_io
-    }
-
-    private companion object {
-        const val MAX_PDF_BYTES = 10L * 1024L * 1024L
     }
 }

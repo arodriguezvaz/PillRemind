@@ -112,12 +112,17 @@ class MedicationImportViewModelTest {
         coEvery { reminderScheduler.generateWindow(any(), any()) } returns emptyList()
 
         viewModel = MedicationImportViewModel(
-            importRepository = importRepository,
+            pdfReader = ImportPdfReader(
+                importRepository = importRepository,
+                fileStore = fileStore,
+                ioDispatcher = ioDispatcher
+            ),
+            saveCoordinator = ImportSaveCoordinator(
+                medicationRepository = medicationRepository,
+                reminderScheduler = reminderScheduler
+            ),
             medicationRepository = medicationRepository,
-            fileStore = fileStore,
-            reminderScheduler = reminderScheduler,
             sessionManager = sessionManager,
-            ioDispatcher = ioDispatcher
         )
     }
 

@@ -2,30 +2,23 @@ package com.andres.pillremind.ui.screens.settings
 
 import android.net.Uri
 import androidx.annotation.StringRes
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.andres.pillremind.R
-import com.andres.pillremind.data.backup.BackupError
-import com.andres.pillremind.data.backup.BackupException
 import com.andres.pillremind.data.backup.BackupFileStore
 import com.andres.pillremind.data.local.session.SessionManager
 import com.andres.pillremind.domain.model.ThemeMode
 import com.andres.pillremind.domain.model.UpdateStatus
-import com.andres.pillremind.domain.repository.BackupRepository
 import com.andres.pillremind.domain.repository.UpdateRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Estados del flujo de copia de seguridad en Ajustes.
@@ -80,34 +73,19 @@ sealed interface UpdateCheckUiState {
 }
 
 /**
- * ViewModel encargado de la gestión de la pantalla de ajustes.
+ * ViewModel de la pantalla de ajustes.
  *
- * Gestiona la preferencia de tema y las operaciones de exportación e
- * importación de la copia de seguridad local.
- *
- * @property sessionManager Gestor de sesión del usuario activo.
- * @property backupRepository Repositorio de copias de seguridad.
- * @property backupFileStore Acceso a los documentos elegidos por el usuario.
- * @property updateRepository Repositorio de comprobación de actualizaciones.
+ * Mantiene el estado de tema, consentimiento CIMA, copia de seguridad y
+ * comprobación de actualizaciones; delega la orquestación del flujo de backup
+ * en [BackupFlowCoordinator].
  */
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val sessionManager: SessionManager,
-    private val backupRepository: BackupRepository,
+    private val backupCoordinator: BackupFlowCoordinator,
     private val backupFileStore: BackupFileStore,
     private val updateRepository: UpdateRepository,
-    private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
-
-    internal companion object {
-        /** Indica que hay una exportación esperando a que el usuario elija el archivo. */
-        const val KEY_PENDING_EXPORT = "pending_export"
-
-        /** Indica que la exportación pendiente debe cifrarse con contraseña. */
-        const val KEY_PENDING_EXPORT_ENCRYPTED = "pending_export_encrypted"
-    }
-
-    private var pendingExportPassword: CharArray? = null
 
     val themeMode: StateFlow<ThemeMode> = sessionManager.themeMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ThemeMode.SYSTEM)
@@ -167,26 +145,18 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             _backupState.value = BackupUiState.Inspecting
             try {
-                val encrypted = withContext(Dispatchers.IO) {
-                    backupFileStore.openInput(uri).use { input ->
-                        backupRepository.isEncrypted(input)
-                    }
-                }
+                val encrypted = backupCoordinator.inspect(uri)
                 _backupState.value = BackupUiState.AwaitingConfirmation(encrypted)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _backupState.value = BackupUiState.Error(e.userMessageRes())
+                _backupState.value = BackupUiState.Error(BackupErrorMapper.mapError(e))
             }
         }
     }
 
     /**
      * Guarda la contraseña de la próxima exportación antes de abrir el explorador.
-     *
-     * La contraseña se mantiene solo en memoria. El flag de cifrado se guarda en
-     * [SavedStateHandle] para poder cancelar la exportación si el proceso muere
-     * mientras el explorador está abierto.
      *
      * @param password Contraseña de cifrado, o `null` para exportar sin cifrar.
      * @return `true` si la exportación queda preparada.
@@ -196,60 +166,28 @@ class SettingsViewModel @Inject constructor(
             password?.fill('\u0000')
             return false
         }
-
-        clearPendingExport()
-        pendingExportPassword = password
-        savedStateHandle[KEY_PENDING_EXPORT] = true
-        savedStateHandle[KEY_PENDING_EXPORT_ENCRYPTED] = password != null
-        return true
+        return backupCoordinator.prepareExport(password)
     }
 
     /**
      * Exporta la copia al documento indicado usando la contraseña preparada.
      *
-     * Si la copia debía ir cifrada y la contraseña se perdió (por ejemplo, por
-     * muerte del proceso con el explorador abierto), se cancela la exportación
-     * y se borra el archivo recién creado.
-     *
      * @param uri Documento de destino.
      */
     fun exportBackup(uri: Uri) {
         if (isBusy()) return
-
-        val prepared = savedStateHandle.get<Boolean>(KEY_PENDING_EXPORT) == true
-        val encrypted = savedStateHandle.get<Boolean>(KEY_PENDING_EXPORT_ENCRYPTED) == true
-        val password = pendingExportPassword
-
-        if (!prepared || (encrypted && password == null)) {
-            clearPendingExport()
-            viewModelScope.launch(Dispatchers.IO) {
-                backupFileStore.delete(uri)
-            }
-            _backupState.value = BackupUiState.Error(R.string.backup_error_export_restarted)
-            return
-        }
-
         viewModelScope.launch {
             _backupState.value = BackupUiState.Working
-            try {
-                withContext(Dispatchers.IO) {
-                    backupFileStore.openOutput(uri).use { output ->
-                        backupRepository.exportTo(output, password)
-                    }
-                }
+            val result = backupCoordinator.export(uri)
+            if (result.isSuccess) {
                 _backupState.value = BackupUiState.Exported
-            } catch (e: CancellationException) {
-                withContext(NonCancellable + Dispatchers.IO) {
-                    backupFileStore.delete(uri)
+            } else {
+                val error = result.exceptionOrNull()!!
+                _backupState.value = if (error is IllegalStateException) {
+                    BackupUiState.Error(R.string.backup_error_export_restarted)
+                } else {
+                    BackupUiState.Error(BackupErrorMapper.mapError(error))
                 }
-                throw e
-            } catch (e: Exception) {
-                withContext(Dispatchers.IO) {
-                    backupFileStore.delete(uri)
-                }
-                _backupState.value = BackupUiState.Error(e.userMessageRes())
-            } finally {
-                clearPendingExport()
             }
         }
     }
@@ -258,7 +196,7 @@ class SettingsViewModel @Inject constructor(
      * Descarta la exportación pendiente cuando el usuario cancela el explorador.
      */
     fun cancelPendingExport() {
-        clearPendingExport()
+        backupCoordinator.cancelPendingExport()
     }
 
     /**
@@ -271,19 +209,13 @@ class SettingsViewModel @Inject constructor(
         if (isBusy()) return
         viewModelScope.launch {
             _backupState.value = BackupUiState.Working
-            try {
-                withContext(Dispatchers.IO) {
-                    backupFileStore.openInput(uri).use { input ->
-                        backupRepository.importFrom(input, password)
-                    }
-                }
+            val result = backupCoordinator.import(uri, password)
+            if (result.isSuccess) {
                 _backupState.value = BackupUiState.Imported
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _backupState.value = BackupUiState.Error(e.userMessageRes())
-            } finally {
-                password?.fill('\u0000')
+            } else {
+                _backupState.value = BackupUiState.Error(
+                    BackupErrorMapper.mapError(result.exceptionOrNull()!!)
+                )
             }
         }
     }
@@ -326,7 +258,7 @@ class SettingsViewModel @Inject constructor(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 UpdateCheckUiState.Error
             }
         }
@@ -341,41 +273,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Borra la contraseña pendiente y los flags de exportación.
-     */
-    private fun clearPendingExport() {
-        pendingExportPassword?.fill('\u0000')
-        pendingExportPassword = null
-        savedStateHandle.remove<Boolean>(KEY_PENDING_EXPORT)
-        savedStateHandle.remove<Boolean>(KEY_PENDING_EXPORT_ENCRYPTED)
-    }
-
     override fun onCleared() {
-        clearPendingExport()
+        backupCoordinator.clearPendingExport()
         super.onCleared()
     }
 
     private fun isBusy(): Boolean =
         _backupState.value is BackupUiState.Working ||
             _backupState.value is BackupUiState.Inspecting
-
-    private fun Throwable.userMessageRes(): Int = when (this) {
-        is BackupException -> when (error) {
-            BackupError.INVALID_FILE -> R.string.backup_error_invalid_file
-            BackupError.UNSUPPORTED_VERSION -> R.string.backup_error_unsupported_version
-            BackupError.PASSWORD_REQUIRED -> R.string.backup_error_password_required
-            BackupError.WRONG_PASSWORD -> R.string.backup_error_wrong_password
-            BackupError.CORRUPTED -> R.string.backup_error_corrupted
-            BackupError.TOO_LARGE -> R.string.backup_error_too_large
-            BackupError.MISSING_IMAGES -> R.string.backup_error_missing_images
-            BackupError.INVALID_DATA -> R.string.backup_error_invalid_data
-            BackupError.IMAGES_ERROR -> R.string.backup_error_images
-            BackupError.SAVE_ERROR -> R.string.backup_error_save
-            BackupError.IO_ERROR -> R.string.backup_error_io
-            BackupError.GENERIC -> R.string.backup_error_generic
-        }
-
-        else -> R.string.backup_error_generic
-    }
 }

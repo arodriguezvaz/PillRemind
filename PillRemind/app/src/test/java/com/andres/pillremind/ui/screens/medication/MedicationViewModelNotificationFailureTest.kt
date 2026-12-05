@@ -73,11 +73,16 @@ class MedicationViewModelNotificationFailureTest {
             savedStateHandle = SavedStateHandle(),
             medicationRepository = medicationRepository,
             scheduleRepository = scheduleRepository,
-            reminderScheduler = reminderScheduler,
-            intakeRepository = intakeRepository,
-            intakeNotifications = intakeNotifications,
+            persistenceCoordinator = MedicationPersistenceCoordinator(
+                medicationRepository = medicationRepository,
+                scheduleRepository = scheduleRepository,
+                reminderScheduler = reminderScheduler,
+                intakeRepository = intakeRepository,
+                intakeNotifications = intakeNotifications,
+                sessionManager = sessionManager,
+                imageStore = imageStore,
+            ),
             sessionManager = sessionManager,
-            imageStore = imageStore,
         )
     }
 
@@ -135,11 +140,16 @@ class MedicationViewModelNotificationFailureTest {
             savedStateHandle = SavedStateHandle(mapOf("medicationId" to medication.id)),
             medicationRepository = medicationRepository,
             scheduleRepository = scheduleRepository,
-            reminderScheduler = reminderScheduler,
-            intakeRepository = intakeRepository,
-            intakeNotifications = intakeNotifications,
+            persistenceCoordinator = MedicationPersistenceCoordinator(
+                medicationRepository = medicationRepository,
+                scheduleRepository = scheduleRepository,
+                reminderScheduler = reminderScheduler,
+                intakeRepository = intakeRepository,
+                intakeNotifications = intakeNotifications,
+                sessionManager = sessionManager,
+                imageStore = imageStore,
+            ),
             sessionManager = sessionManager,
-            imageStore = imageStore,
         )
         coEvery {
             medicationRepository.getMedicationByIdOnce(medication.id)
