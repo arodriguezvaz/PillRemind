@@ -644,4 +644,9 @@
     <string name="medication_error_delete">No se pudo eliminar el medicamento. Inténtalo de nuevo.</string>
     <string name="profile_error_save">No se pudo guardar el perfil. Inténtalo de nuevo.</string>
     <string name="profile_error_delete">No se pudo eliminar el perfil. Inténtalo de nuevo.</string>
+    <string name="settings_language_title">Language</string>
+    <string name="settings_language_system">System default</string>
+    <string name="settings_language_system_description">Follow device language</string>
+    <string name="settings_language_es" translatable="false">Español</string>
+    <string name="settings_language_en" translatable="false">English</string>
 </resources>

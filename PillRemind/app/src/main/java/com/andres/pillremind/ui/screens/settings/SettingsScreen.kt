@@ -4,6 +4,8 @@ import android.os.Build
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +34,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.AppLanguage
 import com.andres.pillremind.notifications.NotificationAction
 import com.andres.pillremind.notifications.POST_NOTIFICATIONS_PERMISSION
 import com.andres.pillremind.notifications.ReminderPermissions
@@ -220,6 +223,20 @@ fun SettingsScreen(
             AppearanceSettingsCard(
                 themeMode = themeMode,
                 onThemeModeSelected = { settingsViewModel.setThemeMode(it) },
+            )
+
+            val currentLanguage = AppCompatDelegate.getApplicationLocales().let { locales ->
+                if (locales.isEmpty) AppLanguage.SYSTEM
+                else AppLanguage.fromLanguageTag(locales[0]?.toLanguageTag())
+            }
+            LanguageSettingsCard(
+                language = currentLanguage,
+                onLanguageSelected = { selected ->
+                    val localeList = selected.languageTag
+                        ?.let { LocaleListCompat.forLanguageTags(it) }
+                        ?: LocaleListCompat.getEmptyLocaleList()
+                    AppCompatDelegate.setApplicationLocales(localeList)
+                },
             )
 
             RemindersSettingsCard(

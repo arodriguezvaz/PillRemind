@@ -64,8 +64,9 @@ fun homeTopBarTitle(): String {
     }
 
     val datePattern = stringResource(R.string.home_date_pattern)
-    val formattedDate = remember(today, datePattern) {
-        today.format(DateTimeFormatter.ofPattern(datePattern, Locale.forLanguageTag("es")))
+    val locale = Locale.getDefault()
+    val formattedDate = remember(today, datePattern, locale) {
+        today.format(DateTimeFormatter.ofPattern(datePattern, locale))
     }
     return stringResource(R.string.home_title_today, formattedDate)
 }
