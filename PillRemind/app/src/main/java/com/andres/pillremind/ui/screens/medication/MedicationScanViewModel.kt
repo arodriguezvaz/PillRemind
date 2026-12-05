@@ -5,26 +5,16 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.andres.pillremind.R
-import com.andres.pillremind.data.local.session.SessionManager
-import com.andres.pillremind.data.ocr.OcrEngine
-import com.andres.pillremind.data.scan.BarcodeEngine
-import com.andres.pillremind.domain.model.CnLookupResult
 import com.andres.pillremind.domain.model.MedicationDraft
-import com.andres.pillremind.domain.parsing.BoxFields
-import com.andres.pillremind.domain.parsing.BoxTextParser
 import com.andres.pillremind.domain.parsing.CnParser
 import com.andres.pillremind.domain.parsing.MedicationDraftMapper
-import com.andres.pillremind.domain.repository.MedicationLookupRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -103,23 +93,19 @@ data class ScanUiState(
 }
 
 /**
- * Orquesta el flujo: fotos de caja/código, OCR, códigos de barras y CIMA.
+ * Mantiene el estado de la UI del flujo de escaneo y delega la orquestación
+ * (fotos, OCR, códigos de barras y CIMA) en [MedicationScanCoordinator].
  */
 @HiltViewModel
 class MedicationScanViewModel @Inject constructor(
-    private val ocrEngine: OcrEngine,
-    private val barcodeEngine: BarcodeEngine,
-    private val lookupRepository: MedicationLookupRepository,
-    private val sessionManager: SessionManager
+    private val scanCoordinator: MedicationScanCoordinator
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ScanUiState())
     val state: StateFlow<ScanUiState> = _state.asStateFlow()
 
     private var analysisJob: Job? = null
-    private var pendingCns: List<String> = emptyList()
-    private var pendingBox: BoxFields? = null
-    private var pendingBoxHasData = false
+    private var pendingLookup: PendingCimaLookup? = null
 
     fun onBoxPhoto(uri: Uri) {
         _state.update { it.copy(boxPhotoUri = uri, errorRes = null) }
@@ -157,7 +143,7 @@ class MedicationScanViewModel @Inject constructor(
         }
 
         analysisJob?.cancel()
-        clearPending()
+        pendingLookup = null
         analysisJob = viewModelScope.launch {
             _state.update {
                 it.copy(
@@ -174,227 +160,12 @@ class MedicationScanViewModel @Inject constructor(
             }
 
             try {
-                val candidates = LinkedHashSet<String>()
-                candidates.addAll(current.manualCnCandidates)
-
-                val codeAttempted = scanCodePhoto(current.codePhotoUri, candidates)
-                val boxScan = scanBoxPhoto(current.boxPhotoUri, candidates)
-
-                resolveDraft(
-                    current = current,
-                    finalCns = candidates.take(MAX_TOTAL_CNS).toList(),
-                    boxScan = boxScan,
-                    codeAttempted = codeAttempted
-                )
+                scanCoordinator.analyze(current.toScanInput(), progressListener())
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 resetToPhotosError()
             }
-        }
-    }
-
-    private suspend fun scanCodePhoto(
-        codePhoto: Uri?,
-        candidates: MutableSet<String>
-    ): Boolean {
-        if (codePhoto == null) {
-            _state.update { it.copy(codeStep = StepState.SKIPPED) }
-            return false
-        }
-
-        _state.update { it.copy(codeStep = StepState.RUNNING) }
-        val codes = barcodeEngine.scan(codePhoto)
-        currentCoroutineContext().ensureActive()
-
-        val codeCns = codes
-            .mapNotNull { CnParser.fromAnyCode(it.raw) }
-            .toMutableList()
-        if (codeCns.isEmpty()) {
-            val codeText = ocrEngine.recognize(codePhoto)
-            currentCoroutineContext().ensureActive()
-            codeCns.addAll(
-                codeText?.text?.let(CnParser::extractCandidates).orEmpty()
-            )
-        }
-        codeCns.take(MAX_CNS_PER_SOURCE).forEach { candidates.add(it) }
-
-        val codeFound = codeCns.isNotEmpty()
-        _state.update {
-            it.copy(
-                codeStep = if (codeFound) StepState.DONE else StepState.FAILED
-            )
-        }
-        return true
-    }
-
-    private suspend fun scanBoxPhoto(
-        boxPhoto: Uri?,
-        candidates: MutableSet<String>
-    ): BoxScanResult {
-        if (boxPhoto == null) {
-            _state.update { it.copy(boxStep = StepState.SKIPPED) }
-            return BoxScanResult(fields = null, hasData = false)
-        }
-
-        _state.update { it.copy(boxStep = StepState.RUNNING) }
-        val boxText = ocrEngine.recognize(boxPhoto)
-        currentCoroutineContext().ensureActive()
-        val boxFields = boxText?.let(BoxTextParser::parse)
-        val boxHasData = boxFields?.let { fields ->
-            fields.name != null ||
-                fields.nameCandidates.isNotEmpty() ||
-                fields.presentationText != null ||
-                fields.strengthDoseText != null ||
-                fields.intakeDoseText != null
-        } == true
-
-        val boxCns = boxText
-            ?.text
-            ?.let(CnParser::extractCandidates)
-            .orEmpty()
-            .take(MAX_CNS_PER_SOURCE)
-        candidates.addAll(boxCns)
-        val boxRead = boxHasData || boxCns.isNotEmpty()
-        _state.update {
-            it.copy(boxStep = if (boxRead) StepState.DONE else StepState.FAILED)
-        }
-        return BoxScanResult(fields = boxFields, hasData = boxHasData)
-    }
-
-    private suspend fun resolveDraft(
-        current: ScanUiState,
-        finalCns: List<String>,
-        boxScan: BoxScanResult,
-        codeAttempted: Boolean
-    ) {
-        if (finalCns.isEmpty()) {
-            finishWithBox(
-                boxFields = boxScan.fields,
-                boxHasData = boxScan.hasData,
-                notice = when {
-                    !boxScan.hasData -> ScanNotice.NOTHING
-                    codeAttempted || current.manualCn.isNotBlank() ->
-                        ScanNotice.CODE_UNREADABLE
-
-                    else -> ScanNotice.CN_NOT_DETECTED
-                },
-                cimaStep = StepState.SKIPPED
-            )
-            return
-        }
-
-        if (!sessionManager.cimaConsent.first()) {
-            currentCoroutineContext().ensureActive()
-            pendingCns = finalCns
-            pendingBox = boxScan.fields
-            pendingBoxHasData = boxScan.hasData
-            _state.update {
-                it.copy(
-                    analyzing = false,
-                    cimaStep = StepState.PENDING,
-                    consentRequired = true
-                )
-            }
-            return
-        }
-
-        currentCoroutineContext().ensureActive()
-        lookupAndFinish(
-            cns = finalCns,
-            boxFields = boxScan.fields,
-            boxHasData = boxScan.hasData
-        )
-    }
-
-    private fun resetToPhotosError() {
-        _state.update {
-            it.copy(
-                stage = ScanStage.PHOTOS,
-                analyzing = false,
-                errorRes = R.string.scan_error_generic,
-                codeStep = StepState.PENDING,
-                boxStep = StepState.PENDING,
-                cimaStep = StepState.PENDING,
-                consentRequired = false
-            )
-        }
-    }
-
-    /**
-     * Prueba los CN en orden y se queda con el primero que exista en CIMA.
-     */
-    private suspend fun lookupAndFinish(
-        cns: List<String>,
-        boxFields: BoxFields?,
-        boxHasData: Boolean
-    ) {
-        _state.update { it.copy(cimaStep = StepState.RUNNING) }
-
-        for (cn in cns) {
-            currentCoroutineContext().ensureActive()
-            when (val result = lookupRepository.findByCn(cn)) {
-                is CnLookupResult.Found -> {
-                    currentCoroutineContext().ensureActive()
-                    _state.update {
-                        it.copy(
-                            analyzing = false,
-                            stage = ScanStage.RESULT,
-                            cimaStep = StepState.DONE,
-                            draft = MedicationDraftMapper.fromCima(result.medication),
-                            notice = ScanNotice.CIMA_FOUND
-                        )
-                    }
-                    return
-                }
-
-                is CnLookupResult.NotFound -> Unit
-
-                is CnLookupResult.Error -> {
-                    currentCoroutineContext().ensureActive()
-                    finishWithBox(
-                        boxFields = boxFields,
-                        boxHasData = boxHasData,
-                        notice = ScanNotice.CIMA_ERROR,
-                        cimaStep = StepState.FAILED
-                    )
-                    return
-                }
-            }
-        }
-
-        currentCoroutineContext().ensureActive()
-        finishWithBox(
-            boxFields = boxFields,
-            boxHasData = boxHasData,
-            notice = if (boxHasData) {
-                ScanNotice.CIMA_NOT_FOUND
-            } else {
-                ScanNotice.CIMA_NOT_FOUND_EMPTY
-            },
-            cimaStep = StepState.FAILED
-        )
-    }
-
-    private fun finishWithBox(
-        boxFields: BoxFields?,
-        boxHasData: Boolean,
-        notice: ScanNotice,
-        cimaStep: StepState
-    ) {
-        val draft = if (boxHasData && boxFields != null) {
-            MedicationDraftMapper.fromOcr(boxFields, cn = null)
-        } else {
-            null
-        }
-        _state.update {
-            it.copy(
-                analyzing = false,
-                stage = ScanStage.RESULT,
-                draft = draft,
-                notice = notice,
-                cimaStep = cimaStep
-            )
         }
     }
 
@@ -404,7 +175,7 @@ class MedicationScanViewModel @Inject constructor(
     fun backToPhotos() {
         analysisJob?.cancel()
         analysisJob = null
-        clearPending()
+        pendingLookup = null
         _state.update {
             it.copy(
                 stage = ScanStage.PHOTOS,
@@ -423,7 +194,7 @@ class MedicationScanViewModel @Inject constructor(
     fun reset() {
         analysisJob?.cancel()
         analysisJob = null
-        clearPending()
+        pendingLookup = null
         _state.value = ScanUiState()
     }
 
@@ -434,13 +205,10 @@ class MedicationScanViewModel @Inject constructor(
      * lance otra consulta.
      */
     fun grantConsent() {
-        if (pendingCns.isEmpty()) return
+        val pending = pendingLookup ?: return
 
-        val cns = pendingCns
-        val box = pendingBox
-        val hasBox = pendingBoxHasData
         analysisJob?.cancel()
-        clearPending()
+        pendingLookup = null
         _state.update {
             it.copy(
                 consentRequired = false,
@@ -451,15 +219,7 @@ class MedicationScanViewModel @Inject constructor(
 
         analysisJob = viewModelScope.launch {
             try {
-                try {
-                    sessionManager.setCimaConsent(true)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Si falla la persistencia, continuamos igualmente con la consulta puntual.
-                }
-                currentCoroutineContext().ensureActive()
-                lookupAndFinish(cns, box, hasBox)
+                scanCoordinator.resumeWithConsent(pending, progressListener())
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -469,33 +229,85 @@ class MedicationScanViewModel @Inject constructor(
     }
 
     fun declineConsent() {
-        val box = pendingBox
-        val hasBox = pendingBoxHasData
-        clearPending()
+        val pending = pendingLookup
+        pendingLookup = null
         _state.update { it.copy(consentRequired = false, analyzing = false) }
 
-        finishWithBox(
-            boxFields = box,
-            boxHasData = hasBox,
-            notice = ScanNotice.CIMA_NOT_CONSULTED,
-            cimaStep = StepState.SKIPPED
-        )
+        if (pending != null) {
+            val draft = if (pending.boxHasData && pending.boxFields != null) {
+                MedicationDraftMapper.fromOcr(pending.boxFields, cn = null)
+            } else {
+                null
+            }
+            _state.update {
+                it.copy(
+                    stage = ScanStage.RESULT,
+                    draft = draft,
+                    notice = ScanNotice.CIMA_NOT_CONSULTED,
+                    cimaStep = StepState.SKIPPED
+                )
+            }
+        }
     }
 
-    private fun clearPending() {
-        pendingCns = emptyList()
-        pendingBox = null
-        pendingBoxHasData = false
+    private fun resetToPhotosError() {
+        _state.update {
+            it.copy(
+                stage = ScanStage.PHOTOS,
+                analyzing = false,
+                errorRes = R.string.scan_error_generic,
+                codeStep = StepState.PENDING,
+                boxStep = StepState.PENDING,
+                cimaStep = StepState.PENDING,
+                consentRequired = false
+            )
+        }
     }
 
-    private data class BoxScanResult(
-        val fields: BoxFields?,
-        val hasData: Boolean
+    private fun ScanUiState.toScanInput() = ScanInput(
+        boxPhotoUri = boxPhotoUri,
+        codePhotoUri = codePhotoUri,
+        manualCn = manualCn
     )
+
+    private fun progressListener(): ScanProgressListener = object : ScanProgressListener {
+        override fun onCodeStep(state: StepState) {
+            _state.update { it.copy(codeStep = state) }
+        }
+
+        override fun onBoxStep(state: StepState) {
+            _state.update { it.copy(boxStep = state) }
+        }
+
+        override fun onCimaStep(state: StepState) {
+            _state.update { it.copy(cimaStep = state) }
+        }
+
+        override fun onConsentRequired(pending: PendingCimaLookup) {
+            pendingLookup = pending
+            _state.update {
+                it.copy(
+                    analyzing = false,
+                    cimaStep = StepState.PENDING,
+                    consentRequired = true
+                )
+            }
+        }
+
+        override fun onOutcome(outcome: ScanOutcome) {
+            _state.update {
+                it.copy(
+                    analyzing = false,
+                    stage = ScanStage.RESULT,
+                    draft = outcome.draft,
+                    notice = outcome.notice,
+                    cimaStep = outcome.cimaStep
+                )
+            }
+        }
+    }
 
     private companion object {
         const val MAX_MANUAL_CN_INPUT = 20
-        const val MAX_CNS_PER_SOURCE = 3
-        const val MAX_TOTAL_CNS = 5
     }
 }
