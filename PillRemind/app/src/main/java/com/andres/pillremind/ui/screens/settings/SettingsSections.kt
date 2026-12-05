@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.AppLanguage
 import com.andres.pillremind.domain.model.ThemeMode
 import com.andres.pillremind.notifications.ExactAlarmStatus
 import com.andres.pillremind.notifications.NotificationAction
@@ -47,6 +48,28 @@ internal fun AppearanceSettingsCard(
                     description = mode.descriptionRes()?.let { stringResource(it) },
                     selected = themeMode == mode,
                     onClick = { onThemeModeSelected(mode) },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Tarjeta de selección del idioma de la aplicación (sistema, español o inglés).
+ */
+@Composable
+internal fun LanguageSettingsCard(
+    language: AppLanguage,
+    onLanguageSelected: (AppLanguage) -> Unit,
+) {
+    SettingsCard(title = stringResource(R.string.settings_language_title)) {
+        Column(modifier = Modifier.selectableGroup()) {
+            AppLanguage.entries.forEach { option ->
+                SettingsRadioItem(
+                    label = stringResource(option.labelRes()),
+                    description = option.descriptionRes()?.let { stringResource(it) },
+                    selected = language == option,
+                    onClick = { onLanguageSelected(option) },
                 )
             }
         }
@@ -296,6 +319,26 @@ internal fun ThemeMode.descriptionRes(): Int? = when (this) {
     ThemeMode.SYSTEM -> R.string.settings_theme_system_description
     ThemeMode.LIGHT -> null
     ThemeMode.DARK -> null
+}
+
+/**
+ * Etiqueta del selector de idioma para cada opción.
+ */
+@StringRes
+internal fun AppLanguage.labelRes(): Int = when (this) {
+    AppLanguage.SYSTEM -> R.string.settings_language_system
+    AppLanguage.SPANISH -> R.string.settings_language_es
+    AppLanguage.ENGLISH -> R.string.settings_language_en
+}
+
+/**
+ * Descripción opcional del selector de idioma.
+ */
+@StringRes
+internal fun AppLanguage.descriptionRes(): Int? = when (this) {
+    AppLanguage.SYSTEM -> R.string.settings_language_system_description
+    AppLanguage.SPANISH -> null
+    AppLanguage.ENGLISH -> null
 }
 
 /**

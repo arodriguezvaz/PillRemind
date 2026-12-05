@@ -32,7 +32,7 @@ fun HistoryDayHeader(
         today.minusDays(1) -> stringResource(R.string.history_day_yesterday)
         else -> {
             val pattern = stringResource(R.string.common_day_month_pattern)
-            date.format(DateTimeFormatter.ofPattern(pattern, Locale.forLanguageTag("es")))
+            date.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
         }
     }
 
