@@ -69,8 +69,9 @@ fun AdherenceLineChart(
         )
     }
     val datePattern = stringResource(R.string.common_day_month_pattern)
-    val dateFormatter = remember(datePattern) {
-        DateTimeFormatter.ofPattern(datePattern, Locale.forLanguageTag("es"))
+    val locale = Locale.getDefault()
+    val dateFormatter = remember(datePattern, locale) {
+        DateTimeFormatter.ofPattern(datePattern, locale)
     }
     val labelIndices = when {
         points.isEmpty() -> emptyList()
