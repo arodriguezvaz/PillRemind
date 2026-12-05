@@ -187,6 +187,33 @@ class AlarmNotificationHandlerTest {
     @Test
     fun `muestra la dosis en singular cuando la toma es una unidad`() = runTest {
         notificationPermissionGranted = true
+        // La unidad se guarda como texto localizado, así que el test usa el
+        // par plural/singular del idioma activo en lugar de hardcodear español.
+        val pluralUnits = context.resources.getStringArray(R.array.medication_units)
+        val singularUnits = context.resources.getStringArray(R.array.medication_units_singular)
+        val unitIndex = pluralUnits.indices.first { pluralUnits[it] != singularUnits[it] }
+        coEvery { intakeRepository.getIntakeById(INTAKE_ID) } returns createIntake()
+        coEvery { medicationRepository.getMedicationByIdOnce(MEDICATION_ID) } returns
+            createMedication(dose = 1.0, unit = pluralUnits[unitIndex])
+        coEvery { profileRepository.getProfileByIdOnce(PROFILE_ID) } returns createProfile()
+
+        handler.handle(INTAKE_ID)
+
+        val notification = shadowOf(notificationManager).allNotifications.single()
+        assertEquals(
+            context.getString(
+                R.string.notification_text,
+                "09:00",
+                "1 ${singularUnits[unitIndex]}"
+            ),
+            notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "es")
+    fun `singulariza la unidad en espanol`() = runTest {
+        notificationPermissionGranted = true
         coEvery { intakeRepository.getIntakeById(INTAKE_ID) } returns createIntake()
         coEvery { medicationRepository.getMedicationByIdOnce(MEDICATION_ID) } returns
             createMedication(dose = 1.0, unit = "comprimidos")
