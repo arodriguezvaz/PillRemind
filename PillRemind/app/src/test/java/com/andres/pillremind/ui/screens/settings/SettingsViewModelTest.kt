@@ -67,10 +67,13 @@ class SettingsViewModelTest {
         coEvery { backupRepository.exportTo(any(), any()) } just Runs
         viewModel = SettingsViewModel(
             sessionManager = sessionManager,
-            backupRepository = backupRepository,
+            backupCoordinator = BackupFlowCoordinator(
+                backupRepository = backupRepository,
+                backupFileStore = backupFileStore,
+                savedStateHandle = savedStateHandle
+            ),
             backupFileStore = backupFileStore,
             updateRepository = updateRepository,
-            savedStateHandle = savedStateHandle
         )
     }
 
@@ -121,8 +124,8 @@ class SettingsViewModelTest {
 
     @Test
     fun `cancela si se pierde la contrasena de una copia cifrada`() {
-        savedStateHandle[SettingsViewModel.KEY_PENDING_EXPORT] = true
-        savedStateHandle[SettingsViewModel.KEY_PENDING_EXPORT_ENCRYPTED] = true
+        savedStateHandle[BackupFlowCoordinator.KEY_PENDING_EXPORT] = true
+        savedStateHandle[BackupFlowCoordinator.KEY_PENDING_EXPORT_ENCRYPTED] = true
 
         viewModel.exportBackup(uri)
 

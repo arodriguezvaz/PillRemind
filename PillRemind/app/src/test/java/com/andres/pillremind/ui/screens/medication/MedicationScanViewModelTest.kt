@@ -48,10 +48,12 @@ class MedicationScanViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         every { sessionManager.cimaConsent } returns flowOf(false)
         viewModel = MedicationScanViewModel(
-            ocrEngine = ocrEngine,
-            barcodeEngine = barcodeEngine,
-            lookupRepository = lookupRepository,
-            sessionManager = sessionManager
+            scanCoordinator = MedicationScanCoordinator(
+                ocrEngine = ocrEngine,
+                barcodeEngine = barcodeEngine,
+                lookupRepository = lookupRepository,
+                sessionManager = sessionManager
+            )
         )
     }
 
