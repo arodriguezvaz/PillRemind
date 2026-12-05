@@ -5,6 +5,10 @@
 .agents/
 skills-lock.json
 
+# Configuración local del IDE y de Vibe (específica de cada máquina)
+.idea/
+.vibe/
+
 # Binarios de compilación y credenciales locales (no versionar)
 *.apk
 *.aab
