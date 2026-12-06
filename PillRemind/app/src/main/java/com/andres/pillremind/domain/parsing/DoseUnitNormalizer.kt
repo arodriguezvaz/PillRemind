@@ -1,7 +1,6 @@
 package com.andres.pillremind.domain.parsing
 
 import com.andres.pillremind.domain.model.DoseUnit
-import java.util.Locale
 
 /**
  * Utilidades compartidas para detectar concentraciones y normalizar números y
@@ -44,17 +43,26 @@ object DoseUnitNormalizer {
         }
     }
 
+    private val concentrationUnits = setOf(
+        DoseUnit.Standard.MG,
+        DoseUnit.Standard.G,
+        DoseUnit.Standard.MCG,
+        DoseUnit.Standard.KG,
+        DoseUnit.Standard.ML,
+        DoseUnit.Standard.L,
+        DoseUnit.Standard.IU,
+        DoseUnit.Standard.PERCENT,
+        DoseUnit.Standard.MEQ,
+        DoseUnit.Standard.MMOL
+    )
+
     /**
      * Convierte una unidad de concentración reconocida en su [DoseUnit]
      * canónico. Devuelve `null` si la unidad no es de concentración.
+     *
+     * Reutiliza la tabla de unidades legacy de [DoseUnit.fromCode] para no
+     * mantener dos listas de alias; después descarta las unidades contables.
      */
-    fun normalizeUnit(raw: String): DoseUnit? = when (raw.lowercase(Locale.ROOT)) {
-        "mg", "miligramos", "miligramo" -> DoseUnit.Standard.MG
-        "g", "gramos", "gramo" -> DoseUnit.Standard.G
-        "mcg", "µg", "μg", "ug", "microgramos", "microgramo" -> DoseUnit.Standard.MCG
-        "ml", "mililitros", "mililitro" -> DoseUnit.Standard.ML
-        "ui" -> DoseUnit.Standard.IU
-        "%" -> DoseUnit.Standard.PERCENT
-        else -> null
-    }
+    fun normalizeUnit(raw: String): DoseUnit? =
+        (DoseUnit.fromCode(raw) as? DoseUnit.Standard)?.takeIf { it in concentrationUnits }
 }

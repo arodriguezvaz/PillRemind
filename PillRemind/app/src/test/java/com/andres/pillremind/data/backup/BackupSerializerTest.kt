@@ -1,7 +1,6 @@
 package com.andres.pillremind.data.backup
 
 import com.andres.pillremind.domain.model.BloodType
-import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.ScheduleType
 import com.andres.pillremind.domain.model.Sex
 import com.andres.pillremind.domain.model.WeekDay

@@ -1,9 +1,14 @@
 package com.andres.pillremind.ui.components
 
 import android.content.Context
+import androidx.compose.runtime.saveable.SaverScope
 import androidx.test.core.app.ApplicationProvider
 import com.andres.pillremind.domain.model.DoseUnit
+import com.andres.pillremind.format.labelRes
+import com.andres.pillremind.format.localized
+import com.andres.pillremind.format.singularRes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -85,5 +90,31 @@ class DoseUnitLabelsTest {
 
         assertEquals("grageas", unit.localized(context))
         assertNotEquals("grageas", DoseUnit.Standard.TABLET.localized(context))
+    }
+
+    @Test
+    fun `el saver conserva una unidad desconocida`() {
+        val saved = with(DoseUnitSaver) {
+            SaverScope { true }.save(DoseUnit.Other("grageas"))
+        }
+
+        assertEquals(DoseUnit.Other("grageas"), DoseUnitSaver.restore(saved!!))
+    }
+
+    @Test
+    fun `isUsable rechaza la unidad vacia y acepta una conocida o desconocida con texto`() {
+        assertFalse((null as DoseUnit?).isUsable())
+        assertFalse(DoseUnit.Other("").isUsable())
+        assertTrue(DoseUnit.Other("grageas").isUsable())
+        assertTrue(DoseUnit.Standard.TABLET.isUsable())
+    }
+
+    @Test
+    fun `las opciones no incluyen una unidad desconocida vacia`() {
+        assertEquals(DoseUnit.standard, doseUnitOptions(DoseUnit.Other("")))
+        assertEquals(
+            DoseUnit.standard + DoseUnit.Other("grageas"),
+            doseUnitOptions(DoseUnit.Other("grageas"))
+        )
     }
 }

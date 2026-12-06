@@ -27,7 +27,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.andres.pillremind.R
 import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.ui.components.AppFormActions
+import com.andres.pillremind.ui.components.DoseUnitSaver
 import com.andres.pillremind.ui.components.doseUnitOptions
+import com.andres.pillremind.ui.components.isUsable
 import com.andres.pillremind.ui.screens.main.TopBarAction
 import com.andres.pillremind.ui.screens.main.TopBarState
 import com.andres.pillremind.ui.theme.AppSpacing
@@ -104,7 +106,9 @@ fun MedicationScreen(
     var newPhotoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
 
     val dose = rememberSaveable { mutableStateOf("") }
-    val unit = rememberSaveable { mutableStateOf<DoseUnit?>(null) }
+    val unit = rememberSaveable(stateSaver = DoseUnitSaver) {
+        mutableStateOf<DoseUnit?>(null)
+    }
 
     val startDate = rememberSaveable { mutableStateOf<LocalDate?>(null) }
     val isChronicTreatment = rememberSaveable { mutableStateOf(false) }
@@ -228,7 +232,7 @@ fun MedicationScreen(
     val dateRangeInvalid = !isDateRangeValid(startDate.value, endDate.value)
     val isFormValid = name.value.isNotBlank() &&
         parsedDose != null &&
-        unit.value != null &&
+        unit.value.isUsable() &&
         startDate.value != null &&
         !dateRangeInvalid &&
         scheduleForm.isValid() &&

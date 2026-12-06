@@ -5,10 +5,12 @@ import java.util.Locale
 /**
  * Unidad de dosis estable e independiente del idioma.
  *
- * El dominio, Room y el backup solo guardan [code], un texto neutro en inglés
- * que nunca cambia de idioma. Las etiquetas localizadas (español, inglés...)
- * viven exclusivamente en la capa de UI, que traduce [code] con recursos de
- * strings (ver `ui/components/DoseUnitLabels.kt`).
+ * El dominio y los datos nuevos guardan [code], un texto neutro en inglés que
+ * nunca cambia de idioma. Room y el backup pueden conservar etiquetas legacy de
+ * versiones anteriores; [fromCode] las normaliza al leer y el backup las
+ * normaliza al importar y exportar. Las etiquetas localizadas (español,
+ * inglés...) viven exclusivamente en la capa de presentación, que traduce
+ * [code] con recursos de strings (ver `format/DoseUnitText.kt`).
  *
  * Las unidades que no están en [Standard] se conservan como [Other] con el
  * texto original, de modo que un dato antiguo o desconocido nunca se pierde

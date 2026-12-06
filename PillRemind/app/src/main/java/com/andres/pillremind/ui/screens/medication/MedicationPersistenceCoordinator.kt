@@ -36,7 +36,6 @@ data class MedicationFormInput(
     val isChronic: Boolean
 ) {
     val trimmedName: String get() = name.trim()
-    val normalizedUnit: DoseUnit get() = unit
 }
 
 /**
@@ -82,7 +81,7 @@ class MedicationPersistenceCoordinator @Inject constructor(
             profileId = activeProfileId,
             imageUrl = imagePath,
             dose = input.dose,
-            unit = input.normalizedUnit,
+            unit = input.unit,
             startDate = input.startDate,
             endDate = input.endDate,
             isChronic = input.isChronic
@@ -144,7 +143,7 @@ class MedicationPersistenceCoordinator @Inject constructor(
             name = input.trimmedName,
             imageUrl = imagePath,
             dose = input.dose,
-            unit = input.normalizedUnit,
+            unit = input.unit,
             startDate = input.startDate,
             endDate = input.endDate,
             isChronic = input.isChronic,

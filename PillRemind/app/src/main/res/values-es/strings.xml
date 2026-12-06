@@ -534,6 +534,7 @@
     <string name="unit_injection">inyecciones</string>
     <string name="unit_injection_singular">inyección</string>
     <string name="unit_dose">dosis</string>
+    <string name="unit_dose_singular">dosis</string>
     <string name="unit_pulse">pulsaciones</string>
     <string name="unit_pulse_singular">pulsación</string>
     <string name="unit_application">aplicaciones</string>

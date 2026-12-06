@@ -19,7 +19,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.andres.pillremind.R
 import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.ui.components.AppDetailRow
-import com.andres.pillremind.ui.components.labelText
+import com.andres.pillremind.ui.components.labelFor
 import com.andres.pillremind.ui.components.AppFormActions
 import com.andres.pillremind.ui.components.AppNavigationRow
 import com.andres.pillremind.ui.components.AppNoticeBlock
@@ -60,7 +60,7 @@ internal fun MedicationArchivedContent(
     val datePattern = stringResource(R.string.common_date_pattern)
     val dateFormatter = remember(datePattern) { DateTimeFormatter.ofPattern(datePattern) }
     val archivedDate = archivedAt?.format(dateFormatter)
-    val doseValue = listOf(dose, unit?.labelText().orEmpty())
+    val doseValue = listOf(dose, unit?.labelFor(parseDoseInput(dose) ?: 0.0).orEmpty())
         .filter { it.isNotBlank() }
         .joinToString(" ")
 
@@ -159,7 +159,7 @@ internal fun MedicationViewContent(
 ) {
     val datePattern = stringResource(R.string.common_date_pattern)
     val dateFormatter = remember(datePattern) { DateTimeFormatter.ofPattern(datePattern) }
-    val doseValue = listOf(dose, unit?.labelText().orEmpty())
+    val doseValue = listOf(dose, unit?.labelFor(parseDoseInput(dose) ?: 0.0).orEmpty())
         .filter { it.isNotBlank() }
         .joinToString(" ")
     val hasInvalidData = parseDoseInput(dose) == null ||

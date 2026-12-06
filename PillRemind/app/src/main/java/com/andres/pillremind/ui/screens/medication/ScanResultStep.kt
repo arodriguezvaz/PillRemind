@@ -35,7 +35,9 @@ import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.MedicationDraft
 import com.andres.pillremind.ui.components.AppButton
 import com.andres.pillremind.ui.components.DoseUnitDropdownField
+import com.andres.pillremind.ui.components.DoseUnitSaver
 import com.andres.pillremind.ui.components.doseUnitOptions
+import com.andres.pillremind.ui.components.isUsable
 import com.andres.pillremind.ui.components.labelText
 import com.andres.pillremind.ui.components.AppFormField
 import com.andres.pillremind.ui.components.AppFormSection
@@ -74,14 +76,19 @@ internal fun ScanResultContent(
     )
     var name by rememberSaveable(draft) { mutableStateOf(draft?.name.orEmpty()) }
     var dose by rememberSaveable(draft) { mutableStateOf(draft?.doseText.orEmpty()) }
-    var unit by rememberSaveable(draft) { mutableStateOf(draft?.unit) }
+    var unit by rememberSaveable(draft, stateSaver = DoseUnitSaver) {
+        mutableStateOf(draft?.unit)
+    }
     var useBoxPhoto by rememberSaveable(state.boxPhotoUri) {
         mutableStateOf(state.boxPhotoUri != null)
     }
 
     val parsedDose = parseDoseInput(dose)
     val doseInvalid = dose.isNotBlank() && parsedDose == null
-    val canApply = name.isNotBlank() && parsedDose != null && unit in unitOptions
+    val canApply = name.isNotBlank() &&
+        parsedDose != null &&
+        unit.isUsable() &&
+        unit in unitOptions
 
     AppScrollWithFooter(
         modifier = Modifier.fillMaxSize(),

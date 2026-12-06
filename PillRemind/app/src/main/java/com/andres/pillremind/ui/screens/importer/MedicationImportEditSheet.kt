@@ -32,7 +32,9 @@ import com.andres.pillremind.domain.model.Schedule
 import com.andres.pillremind.domain.model.ScheduleRule
 import com.andres.pillremind.ui.components.AppButton
 import com.andres.pillremind.ui.components.DoseUnitDropdownField
+import com.andres.pillremind.ui.components.DoseUnitRequiredSaver
 import com.andres.pillremind.ui.components.doseUnitOptions
+import com.andres.pillremind.ui.components.isUsable
 import com.andres.pillremind.ui.components.AppFormField
 import com.andres.pillremind.ui.components.AppTextField
 import com.andres.pillremind.ui.components.ButtonSize
@@ -59,7 +61,9 @@ internal fun MedicationImportEditSheet(
 
     var name by rememberSaveable(item.key) { mutableStateOf(item.name) }
     var dose by rememberSaveable(item.key) { mutableStateOf(item.doseText) }
-    var unit by rememberSaveable(item.key) { mutableStateOf(item.unit) }
+    var unit by rememberSaveable(item.key, stateSaver = DoseUnitRequiredSaver) {
+        mutableStateOf(item.unit)
+    }
     var chronic by rememberSaveable(item.key) { mutableStateOf(item.isChronic) }
 
     val form = rememberSaveable(item.key, saver = ScheduleFormStateSaver) {
@@ -83,7 +87,7 @@ internal fun MedicationImportEditSheet(
     val parsedDose = parseDoseInput(dose)
     val canApply = name.isNotBlank() &&
             parsedDose != null &&
-            unit.code.isNotBlank() &&
+            unit.isUsable() &&
             form.isValid()
 
     ModalBottomSheet(

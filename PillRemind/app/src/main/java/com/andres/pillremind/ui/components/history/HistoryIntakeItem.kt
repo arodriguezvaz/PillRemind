@@ -24,7 +24,7 @@ import com.andres.pillremind.R
 import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.StatisticsIntake
 import com.andres.pillremind.domain.model.StatisticsStatus
-import com.andres.pillremind.ui.components.labelText
+import com.andres.pillremind.ui.components.labelFor
 import com.andres.pillremind.ui.theme.AppElevation
 import com.andres.pillremind.ui.theme.AppSpacing
 import com.andres.pillremind.ui.theme.PillRemindTheme
@@ -135,7 +135,7 @@ private fun IntakeSummary(
             )
         }
         Text(
-            text = "${intake.dose} ${intake.unit.labelText()}",
+            text = "${intake.dose} ${intake.unit.labelFor(intake.dose)}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

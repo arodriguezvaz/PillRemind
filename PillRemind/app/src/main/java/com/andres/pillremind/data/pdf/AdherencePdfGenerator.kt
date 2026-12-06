@@ -234,7 +234,7 @@ class AdherencePdfGenerator @Inject constructor() {
                 maxWidth = PdfLayout.MEDICATION_NAME_WIDTH,
                 maxLines = PdfLayout.MAX_MEDICATION_NAME_LINES
             )
-            val dose = formatDose(row.dose, labels.unitLabel(row.unit), locale)
+            val dose = formatDose(row.dose, labels.unitLabel(row.unit, row.dose), locale)
             val rawDoseLine = if (row.isArchived) "$dose · ${labels.archivedLabel}" else dose
             val doseLine = truncateWithEllipsis(
                 text = rawDoseLine,
@@ -372,7 +372,9 @@ class AdherencePdfGenerator @Inject constructor() {
         }
 
         for (intake in intakes) {
-            val detail = "${intake.medicationName} · ${formatDose(intake.dose, labels.unitLabel(intake.unit), locale)}"
+            val detail = "${intake.medicationName} · ${
+                formatDose(intake.dose, labels.unitLabel(intake.unit, intake.dose), locale)
+            }"
             val detailLines = wrap(
                 text = detail,
                 font = PDType1Font.HELVETICA,

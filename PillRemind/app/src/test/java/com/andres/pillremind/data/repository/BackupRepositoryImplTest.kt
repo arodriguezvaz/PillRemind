@@ -6,7 +6,6 @@ import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.room.Room
 import com.andres.pillremind.R
-import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.data.backup.BackupArchive
 import com.andres.pillremind.data.backup.BackupCrypto
 import com.andres.pillremind.data.backup.BackupError

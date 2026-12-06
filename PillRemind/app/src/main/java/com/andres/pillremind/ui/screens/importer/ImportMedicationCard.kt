@@ -31,8 +31,9 @@ import com.andres.pillremind.ui.components.AppDetailRow
 import com.andres.pillremind.ui.components.AppNoticeBlock
 import com.andres.pillremind.ui.components.ButtonSize
 import com.andres.pillremind.ui.components.ButtonVariant
-import com.andres.pillremind.ui.components.labelText
+import com.andres.pillremind.ui.components.labelFor
 import com.andres.pillremind.ui.screens.medication.ScheduleFormState
+import com.andres.pillremind.ui.screens.medication.parseDoseInput
 import com.andres.pillremind.ui.screens.medication.scheduleSummary
 import com.andres.pillremind.ui.theme.AppElevation
 import com.andres.pillremind.ui.theme.AppSpacing
@@ -74,7 +75,10 @@ internal fun ImportMedicationCard(
             val doseValue = if (item.doseText.isBlank()) {
                 stringResource(R.string.medication_import_no_dose)
             } else {
-                listOf(item.doseText, item.unit.labelText())
+                listOf(
+                    item.doseText,
+                    item.unit.labelFor(parseDoseInput(item.doseText) ?: 0.0)
+                )
                     .filter { it.isNotBlank() }
                     .joinToString(" ")
             }

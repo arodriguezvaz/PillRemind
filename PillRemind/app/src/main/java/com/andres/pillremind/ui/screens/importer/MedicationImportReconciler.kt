@@ -8,6 +8,7 @@ import com.andres.pillremind.domain.model.MedicationWithSchedules
 import com.andres.pillremind.domain.model.Schedule
 import com.andres.pillremind.domain.model.ScheduleRule
 import com.andres.pillremind.domain.parsing.MedicationNameKey
+import com.andres.pillremind.ui.components.isUsable
 import com.andres.pillremind.ui.screens.medication.parseDoseInput
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -85,12 +86,11 @@ internal object MedicationImportReconciler {
     ): MedicationImportItemUi {
         val normalizedName = name.trim()
         val dose = doseText.trim()
-        val normalizedUnit = unit
         val existingMatch = findExistingMatch(normalizedName, existing)
         val valid = isValidEntry(
             name = normalizedName,
             doseText = dose,
-            unit = normalizedUnit,
+            unit = unit,
             scheduleRules = scheduleRules,
             times = times
         )
@@ -106,7 +106,7 @@ internal object MedicationImportReconciler {
         return item.copy(
             name = normalizedName,
             doseText = dose,
-            unit = normalizedUnit,
+            unit = unit,
             scheduleRules = scheduleRules,
             times = times,
             isChronic = isChronic,
@@ -130,7 +130,7 @@ internal object MedicationImportReconciler {
         times: List<LocalTime>
     ): Boolean = name.isNotBlank() &&
         parseDoseInput(doseText) != null &&
-        unit.code.isNotBlank() &&
+        unit.isUsable() &&
         scheduleRules.isNotEmpty() &&
         times.isNotEmpty()
 

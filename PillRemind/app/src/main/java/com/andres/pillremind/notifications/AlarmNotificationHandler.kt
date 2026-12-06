@@ -19,8 +19,8 @@ import com.andres.pillremind.domain.model.Medication
 import com.andres.pillremind.domain.repository.IntakeRepository
 import com.andres.pillremind.domain.repository.MedicationRepository
 import com.andres.pillremind.domain.repository.ProfileRepository
-import com.andres.pillremind.ui.components.localized
-import com.andres.pillremind.ui.components.singularRes
+import com.andres.pillremind.format.localized
+import com.andres.pillremind.format.singularRes
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject

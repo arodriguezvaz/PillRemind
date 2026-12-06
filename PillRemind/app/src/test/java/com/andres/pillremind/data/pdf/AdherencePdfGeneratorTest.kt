@@ -100,7 +100,7 @@ class AdherencePdfGeneratorTest {
 
         val text = textOf(generate(report("María Núñez", intakes)))
 
-        assertContains(text, "1 comprimidos")
+        assertContains(text, "1 comprimido")
     }
 
     @Test
@@ -280,6 +280,10 @@ class AdherencePdfGeneratorTest {
         unitLabels = mapOf(
             DoseUnit.Standard.MG.code to "mg",
             DoseUnit.Standard.TABLET.code to "comprimidos"
+        ),
+        singularUnitLabels = mapOf(
+            DoseUnit.Standard.MG.code to "mg",
+            DoseUnit.Standard.TABLET.code to "comprimido"
         )
     )
 }

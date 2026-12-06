@@ -1,9 +1,14 @@
 package com.andres.pillremind.data.backup
 
+import com.andres.pillremind.data.local.entity.IntakeEntity
+import com.andres.pillremind.data.local.entity.MedicationEntity
+import com.andres.pillremind.data.local.entity.ProfileEntity
+import com.andres.pillremind.data.local.entity.UserEntity
 import com.andres.pillremind.data.mapper.toDomain
 import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.ScheduleType
 import com.andres.pillremind.domain.model.WeekDay
+import java.time.LocalDate
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -165,10 +170,57 @@ class BackupFormatCompatibilityTest {
         assertEquals(DoseUnit.Standard.TABLET, units.getValue(1))
         assertEquals(DoseUnit.Standard.PULSE, units.getValue(2))
         assertEquals(DoseUnit.Other("grageas"), units.getValue(3))
+        assertEquals("tablet", entities.medications.first { it.id == 1 }.unit)
+        assertEquals("pulse", entities.medications.first { it.id == 2 }.unit)
+        assertEquals("grageas", entities.medications.first { it.id == 3 }.unit)
         assertEquals(
             DoseUnit.Standard.CAPSULE,
             entities.intakes.single().toDomain().unitSnapshot
         )
+        assertEquals("capsule", entities.intakes.single().unitSnapshot)
+    }
+
+    @Test
+    fun `exporta las unidades legacy como codigos estables`() {
+        val now = LocalDateTime.of(2026, 11, 20, 9, 0)
+        val snapshot = BackupSnapshot(
+            users = listOf(UserEntity(id = 1, createdAt = now, updatedAt = now)),
+            profiles = listOf(
+                ProfileEntity(
+                    id = 1,
+                    usuarioId = 1,
+                    name = "Ana",
+                    createdAt = now,
+                    updatedAt = now
+                )
+            ),
+            medications = listOf(
+                MedicationEntity(
+                    id = 1,
+                    profileId = 1,
+                    name = "Ibuprofeno",
+                    dose = 1.0,
+                    unit = "comprimidos",
+                    startDate = LocalDate.of(2026, 10, 1)
+                )
+            ),
+            schedules = emptyList(),
+            intakes = listOf(
+                IntakeEntity(
+                    id = 1,
+                    medicationId = 1,
+                    scheduledAt = now,
+                    medicationNameSnapshot = "Ibuprofeno",
+                    doseSnapshot = 1.0,
+                    unitSnapshot = "cápsulas"
+                )
+            )
+        )
+
+        val file = snapshot.toBackupFile(emptyMap(), "test")
+
+        assertEquals("tablet", file.medications.single().unit)
+        assertEquals("capsule", file.intakes.single().unitSnapshot)
     }
 
     @Test
