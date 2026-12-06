@@ -33,7 +33,7 @@ enum class MedicationImportWarning {
  *
  * @property name Nombre comercial con la concentración.
  * @property doseText Cantidad de una toma, escrita como en el formulario.
- * @property unit Unidad de la toma.
+ * @property unit Unidad de la toma (estable e independiente del idioma).
  * @property everyNDays Periodicidad en días de la regla del parser.
  * @property scheduleRules Reglas completas de la pauta; por defecto, la
  * periodicidad de [everyNDays].
@@ -45,7 +45,7 @@ enum class MedicationImportWarning {
 data class ImportedMedication(
     val name: String,
     val doseText: String,
-    val unit: String,
+    val unit: DoseUnit,
     val everyNDays: Int = 1,
     val scheduleRules: List<ScheduleRule> = listOf(ScheduleRule.EveryNDays(everyNDays)),
     val times: List<LocalTime> = listOf(DEFAULT_TIME),

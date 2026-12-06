@@ -4,6 +4,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.Medication
 import com.andres.pillremind.ui.theme.PillRemindTheme
 import java.time.LocalDate
@@ -83,7 +84,7 @@ class MedicationCardTest {
         profileId = 1,
         name = "Enalapril",
         dose = 10.0,
-        unit = "mg",
+        unit = DoseUnit.Standard.MG,
         startDate = LocalDate.of(2026, 3, 12),
     )
 }

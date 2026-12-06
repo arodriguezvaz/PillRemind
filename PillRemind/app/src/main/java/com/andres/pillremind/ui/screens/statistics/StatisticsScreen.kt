@@ -23,6 +23,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.StatisticsIntake
 import com.andres.pillremind.domain.model.StatisticsPeriod
 import com.andres.pillremind.domain.model.toAdherencePoints
@@ -271,7 +272,7 @@ private fun previewIntakes(now: LocalDateTime): List<StatisticsIntake> = listOf(
         takenAt = now.minusDays(1).withHour(9).withMinute(5),
         medicationName = "Ibuprofeno",
         dose = 600.0,
-        unit = "mg",
+        unit = DoseUnit.Standard.MG,
         imageUrl = null,
         isArchived = false
     ),
@@ -282,7 +283,7 @@ private fun previewIntakes(now: LocalDateTime): List<StatisticsIntake> = listOf(
         takenAt = null,
         medicationName = "Ibuprofeno",
         dose = 600.0,
-        unit = "mg",
+        unit = DoseUnit.Standard.MG,
         imageUrl = null,
         isArchived = false
     ),
@@ -293,7 +294,7 @@ private fun previewIntakes(now: LocalDateTime): List<StatisticsIntake> = listOf(
         takenAt = now.withHour(9).withMinute(2),
         medicationName = "Omeprazol",
         dose = 20.0,
-        unit = "mg",
+        unit = DoseUnit.Standard.MG,
         imageUrl = null,
         isArchived = true
     ),
@@ -304,7 +305,7 @@ private fun previewIntakes(now: LocalDateTime): List<StatisticsIntake> = listOf(
         takenAt = null,
         medicationName = "Omeprazol",
         dose = 20.0,
-        unit = "mg",
+        unit = DoseUnit.Standard.MG,
         imageUrl = null,
         isArchived = true
     )

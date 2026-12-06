@@ -20,13 +20,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.ui.components.AppFormActions
+import com.andres.pillremind.ui.components.DoseUnitSaver
+import com.andres.pillremind.ui.components.doseUnitOptions
+import com.andres.pillremind.ui.components.isUsable
 import com.andres.pillremind.ui.screens.main.TopBarAction
 import com.andres.pillremind.ui.screens.main.TopBarState
 import com.andres.pillremind.ui.theme.AppSpacing
@@ -96,8 +99,6 @@ fun MedicationScreen(
         onDispose { onTopBarChange(null) }
     }
 
-    val unitOptions = stringArrayResource(R.array.medication_units).toList()
-
     // Variables con estado mutable para los campos del formulario
     val name = rememberSaveable { mutableStateOf("") }
     var selectedPhotoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
@@ -105,7 +106,9 @@ fun MedicationScreen(
     var newPhotoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
 
     val dose = rememberSaveable { mutableStateOf("") }
-    val unit = rememberSaveable { mutableStateOf("") }
+    val unit = rememberSaveable(stateSaver = DoseUnitSaver) {
+        mutableStateOf<DoseUnit?>(null)
+    }
 
     val startDate = rememberSaveable { mutableStateOf<LocalDate?>(null) }
     val isChronicTreatment = rememberSaveable { mutableStateOf(false) }
@@ -229,7 +232,7 @@ fun MedicationScreen(
     val dateRangeInvalid = !isDateRangeValid(startDate.value, endDate.value)
     val isFormValid = name.value.isNotBlank() &&
         parsedDose != null &&
-        unit.value.isNotBlank() &&
+        unit.value.isUsable() &&
         startDate.value != null &&
         !dateRangeInvalid &&
         scheduleForm.isValid() &&
@@ -248,7 +251,7 @@ fun MedicationScreen(
                     onDoseChange = { dose.value = it },
                     doseInvalid = doseInvalid,
                     unit = unit.value,
-                    unitOptions = unitOptions,
+                    unitOptions = doseUnitOptions(unit.value),
                     onUnitSelected = { unit.value = it },
                     isChronicTreatment = isChronicTreatment.value,
                     onChronicTreatmentChange = {
@@ -276,12 +279,13 @@ fun MedicationScreen(
                             onPrimaryClick = {
                                 val doseValue = parsedDose
                                 val formStartDate = startDate.value
-                                if (doseValue != null && formStartDate != null) {
+                                val formUnit = unit.value
+                                if (doseValue != null && formStartDate != null && formUnit != null) {
                                     medicationViewModel.addMedication(
                                         nombre = name.value,
                                         photoUri = selectedPhotoUri,
                                         dose = doseValue,
-                                        unit = unit.value,
+                                        unit = formUnit,
                                         startDate = formStartDate,
                                         endDate = endDate.value,
                                         scheduleRules = scheduleForm.rules(),
@@ -335,7 +339,7 @@ fun MedicationScreen(
                     onDoseChange = { dose.value = it },
                     doseInvalid = doseInvalid,
                     unit = unit.value,
-                    unitOptions = unitOptions,
+                    unitOptions = doseUnitOptions(unit.value),
                     onUnitSelected = { unit.value = it },
                     isChronicTreatment = isChronicTreatment.value,
                     onChronicTreatmentChange = {
@@ -354,13 +358,14 @@ fun MedicationScreen(
                             onPrimaryClick = {
                                 val doseValue = parsedDose
                                 val formStartDate = startDate.value
-                                if (doseValue != null && formStartDate != null) {
+                                val formUnit = unit.value
+                                if (doseValue != null && formStartDate != null && formUnit != null) {
                                     medicationViewModel.updateMedication(
                                         name = name.value,
                                         newPhotoUri = newPhotoUri,
                                         currentImagePath = currentImagePath,
                                         dose = doseValue,
-                                        unit = unit.value,
+                                        unit = formUnit,
                                         startDate = formStartDate,
                                         endDate = endDate.value,
                                         scheduleRules = scheduleForm.rules(),
@@ -399,7 +404,7 @@ fun MedicationScreen(
                     name = medication?.name.orEmpty(),
                     photoUri = medication?.imageUrl?.let { Uri.fromFile(File(it)) },
                     dose = medication?.dose?.toString().orEmpty(),
-                    unit = medication?.unit.orEmpty(),
+                    unit = medication?.unit,
                     startDate = medication?.startDate,
                     endDate = medication?.endDate,
                     periodicitySummary = scheduleSummary(readOnlyScheduleForm),
@@ -428,7 +433,7 @@ fun MedicationScreen(
                     name = medication?.name.orEmpty(),
                     photoUri = medication?.imageUrl?.let { Uri.fromFile(File(it)) },
                     dose = medication?.dose?.toString().orEmpty(),
-                    unit = medication?.unit.orEmpty(),
+                    unit = medication?.unit,
                     startDate = medication?.startDate,
                     endDate = medication?.endDate,
                     archivedAt = medication?.deletedAt,

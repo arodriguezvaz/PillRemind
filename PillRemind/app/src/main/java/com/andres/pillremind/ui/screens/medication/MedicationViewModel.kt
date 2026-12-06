@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.andres.pillremind.R
 import com.andres.pillremind.data.local.session.SessionManager
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.Medication
 import com.andres.pillremind.domain.model.Schedule
 import com.andres.pillremind.domain.model.ScheduleRule
@@ -108,7 +109,7 @@ class MedicationViewModel @Inject constructor(
         nombre: String,
         photoUri: Uri? = null,
         dose: Double,
-        unit: String,
+        unit: DoseUnit,
         startDate: LocalDate,
         endDate: LocalDate? = null,
         scheduleRules: List<ScheduleRule>,
@@ -145,7 +146,7 @@ class MedicationViewModel @Inject constructor(
         newPhotoUri: Uri? = null,
         currentImagePath: String? = null,
         dose: Double,
-        unit: String,
+        unit: DoseUnit,
         startDate: LocalDate,
         endDate: LocalDate? = null,
         scheduleRules: List<ScheduleRule>,

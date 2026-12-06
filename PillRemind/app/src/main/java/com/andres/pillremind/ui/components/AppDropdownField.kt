@@ -32,8 +32,11 @@ import com.andres.pillremind.ui.theme.AppElevation
  * @param value Opción actualmente seleccionada.
  * @param options Lista de opciones disponibles.
  * @param onOptionSelected Callback llamado cuando el usuario selecciona una opción.
+ *   Se ignora si se proporciona [onOptionIndexSelected].
  * @param modifier Modificador opcional.
  * @param enabled Indica si el campo está habilitado.
+ * @param onOptionIndexSelected Callback por índice; tiene prioridad sobre
+ *   [onOptionSelected] para admitir opciones con etiquetas repetidas.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,8 +108,11 @@ fun AppDropdownField(
                     DropdownMenuItem(
                         text = { Text(option) },
                         onClick = {
-                            onOptionSelected(option)
-                            onOptionIndexSelected?.invoke(index)
+                            if (onOptionIndexSelected != null) {
+                                onOptionIndexSelected.invoke(index)
+                            } else {
+                                onOptionSelected(option)
+                            }
                             expanded = false
                         }
                     )

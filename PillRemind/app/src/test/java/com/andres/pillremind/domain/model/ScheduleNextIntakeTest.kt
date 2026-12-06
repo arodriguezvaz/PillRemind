@@ -19,7 +19,7 @@ class ScheduleNextIntakeTest {
         profileId = 1,
         name = "Enalapril",
         dose = 10.0,
-        unit = "mg",
+        unit = DoseUnit.Standard.MG,
         startDate = monday,
     )
 

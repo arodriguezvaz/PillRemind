@@ -1,7 +1,14 @@
 package com.andres.pillremind.data.backup
 
+import com.andres.pillremind.data.local.entity.IntakeEntity
+import com.andres.pillremind.data.local.entity.MedicationEntity
+import com.andres.pillremind.data.local.entity.ProfileEntity
+import com.andres.pillremind.data.local.entity.UserEntity
+import com.andres.pillremind.data.mapper.toDomain
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.ScheduleType
 import com.andres.pillremind.domain.model.WeekDay
+import java.time.LocalDate
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -104,6 +111,116 @@ class BackupFormatCompatibilityTest {
         assertNull(profile.allergies)
         assertNull(profile.medicalNotes)
         assertNull(profile.healthCardNumber)
+    }
+
+    @Test
+    fun `una copia v2 con etiquetas de unidad legacy se normaliza al leer el dominio`() {
+        val legacyV2 = """
+            {
+              "format": "pillremind-backup",
+              "formatVersion": 2,
+              "appVersion": "1.1.0",
+              "exportedAt": "2026-10-31T12:00:00",
+              "users": [
+                { "id": 1, "createdAt": "2026-10-01T09:00:00", "updatedAt": "2026-10-01T09:00:00" }
+              ],
+              "profiles": [
+                { "id": 1, "usuarioId": 1, "name": "Ana",
+                  "createdAt": "2026-10-01T09:00:00", "updatedAt": "2026-10-01T09:00:00" }
+              ],
+              "medications": [
+                {
+                  "id": 1, "profileId": 1, "name": "Ibuprofeno", "dose": 400.0,
+                  "unit": "comprimidos", "isChronic": false, "startDate": "2026-10-01",
+                  "createdAt": "2026-10-01T09:00:00", "updatedAt": "2026-10-01T09:00:00"
+                },
+                {
+                  "id": 2, "profileId": 1, "name": "Ryaltris", "dose": 2.0,
+                  "unit": "pulsaciones", "isChronic": true, "startDate": "2026-10-01",
+                  "createdAt": "2026-10-01T09:00:00", "updatedAt": "2026-10-01T09:00:00"
+                },
+                {
+                  "id": 3, "profileId": 1, "name": "Old", "dose": 1.0,
+                  "unit": "grageas", "isChronic": false, "startDate": "2026-10-01",
+                  "createdAt": "2026-10-01T09:00:00", "updatedAt": "2026-10-01T09:00:00"
+                }
+              ],
+              "schedules": [],
+              "intakes": [
+                {
+                  "id": 1, "medicationId": 1, "scheduledAt": "2026-10-31T08:00:00",
+                  "medicationNameSnapshot": "Ibuprofeno", "doseSnapshot": 400.0,
+                  "unitSnapshot": "cápsulas",
+                  "createdAt": "2026-10-31T08:00:00", "updatedAt": "2026-10-31T08:00:00"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val decoded = BackupSerializer.decode(legacyV2)
+
+        BackupValidator.validate(decoded)
+
+        // El contrato v2 sigue siendo texto libre: el DTO conserva la etiqueta
+        // legacy tal cual...
+        assertEquals("comprimidos", decoded.medications.first { it.id == 1 }.unit)
+        // ...y al pasar a dominio se normaliza al código estable.
+        val entities = decoded.toEntities(emptyMap())
+        val units = entities.medications.associate { it.id to it.toDomain().unit }
+        assertEquals(DoseUnit.Standard.TABLET, units.getValue(1))
+        assertEquals(DoseUnit.Standard.PULSE, units.getValue(2))
+        assertEquals(DoseUnit.Other("grageas"), units.getValue(3))
+        assertEquals("tablet", entities.medications.first { it.id == 1 }.unit)
+        assertEquals("pulse", entities.medications.first { it.id == 2 }.unit)
+        assertEquals("grageas", entities.medications.first { it.id == 3 }.unit)
+        assertEquals(
+            DoseUnit.Standard.CAPSULE,
+            entities.intakes.single().toDomain().unitSnapshot
+        )
+        assertEquals("capsule", entities.intakes.single().unitSnapshot)
+    }
+
+    @Test
+    fun `exporta las unidades legacy como codigos estables`() {
+        val now = LocalDateTime.of(2026, 11, 20, 9, 0)
+        val snapshot = BackupSnapshot(
+            users = listOf(UserEntity(id = 1, createdAt = now, updatedAt = now)),
+            profiles = listOf(
+                ProfileEntity(
+                    id = 1,
+                    usuarioId = 1,
+                    name = "Ana",
+                    createdAt = now,
+                    updatedAt = now
+                )
+            ),
+            medications = listOf(
+                MedicationEntity(
+                    id = 1,
+                    profileId = 1,
+                    name = "Ibuprofeno",
+                    dose = 1.0,
+                    unit = "comprimidos",
+                    startDate = LocalDate.of(2026, 10, 1)
+                )
+            ),
+            schedules = emptyList(),
+            intakes = listOf(
+                IntakeEntity(
+                    id = 1,
+                    medicationId = 1,
+                    scheduledAt = now,
+                    medicationNameSnapshot = "Ibuprofeno",
+                    doseSnapshot = 1.0,
+                    unitSnapshot = "cápsulas"
+                )
+            )
+        )
+
+        val file = snapshot.toBackupFile(emptyMap(), "test")
+
+        assertEquals("tablet", file.medications.single().unit)
+        assertEquals("capsule", file.intakes.single().unitSnapshot)
     }
 
     @Test

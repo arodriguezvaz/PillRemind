@@ -17,6 +17,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.Medication
 import com.andres.pillremind.ui.components.BlankCard
 import com.andres.pillremind.ui.components.MedicationCard
@@ -102,7 +103,7 @@ private fun ArchivedMedicationsContentPreview() {
                     profileId = 1,
                     name = "Enalapril",
                     dose = 10.0,
-                    unit = "mg",
+                    unit = DoseUnit.Standard.MG,
                     startDate = LocalDate.of(2026, 3, 12),
                     deletedAt = LocalDateTime.of(2026, 11, 2, 18, 30),
                 )

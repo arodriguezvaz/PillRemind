@@ -21,6 +21,7 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.MedicationImportStatus
 import com.andres.pillremind.domain.model.MedicationImportWarning
 import com.andres.pillremind.domain.model.Schedule
@@ -30,7 +31,9 @@ import com.andres.pillremind.ui.components.AppDetailRow
 import com.andres.pillremind.ui.components.AppNoticeBlock
 import com.andres.pillremind.ui.components.ButtonSize
 import com.andres.pillremind.ui.components.ButtonVariant
+import com.andres.pillremind.ui.components.labelFor
 import com.andres.pillremind.ui.screens.medication.ScheduleFormState
+import com.andres.pillremind.ui.screens.medication.parseDoseInput
 import com.andres.pillremind.ui.screens.medication.scheduleSummary
 import com.andres.pillremind.ui.theme.AppElevation
 import com.andres.pillremind.ui.theme.AppSpacing
@@ -72,7 +75,10 @@ internal fun ImportMedicationCard(
             val doseValue = if (item.doseText.isBlank()) {
                 stringResource(R.string.medication_import_no_dose)
             } else {
-                listOf(item.doseText, item.unit)
+                listOf(
+                    item.doseText,
+                    item.unit.labelFor(parseDoseInput(item.doseText) ?: 0.0)
+                )
                     .filter { it.isNotBlank() }
                     .joinToString(" ")
             }
@@ -264,7 +270,7 @@ private fun ImportMedicationCardPreview() {
                 key = "preview",
                 name = "RYALTRIS 25/600MCG/PULSACION",
                 doseText = "2",
-                unit = "pulsaciones",
+                unit = DoseUnit.Standard.PULSE,
                 scheduleRules = listOf(ScheduleRule.EveryNDays(1)),
                 times = listOf(LocalTime.of(9, 0)),
                 isChronic = true,

@@ -27,7 +27,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.andres.pillremind.R
 import com.andres.pillremind.ui.components.AppDatePickerField
-import com.andres.pillremind.ui.components.AppDropdownField
+import com.andres.pillremind.domain.model.DoseUnit
+import com.andres.pillremind.ui.components.DoseUnitDropdownField
 import com.andres.pillremind.ui.components.AppFormField
 import com.andres.pillremind.ui.components.AppFormSection
 import com.andres.pillremind.ui.components.AppPhotoPicker
@@ -79,9 +80,9 @@ internal fun MedicationFormContent(
     dose: String,
     onDoseChange: (String) -> Unit,
     doseInvalid: Boolean,
-    unit: String,
-    unitOptions: List<String>,
-    onUnitSelected: (String) -> Unit,
+    unit: DoseUnit?,
+    unitOptions: List<DoseUnit>,
+    onUnitSelected: (DoseUnit) -> Unit,
     isChronicTreatment: Boolean,
     onChronicTreatmentChange: (Boolean) -> Unit,
     startDate: LocalDate?,
@@ -155,7 +156,7 @@ internal fun MedicationFormContent(
                         modifier = fieldModifier,
                         required = true
                     ) {
-                        AppDropdownField(
+                        DoseUnitDropdownField(
                             value = unit,
                             options = unitOptions,
                             onOptionSelected = onUnitSelected,

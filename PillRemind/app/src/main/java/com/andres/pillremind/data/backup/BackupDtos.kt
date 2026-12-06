@@ -9,7 +9,13 @@ object BackupFormat {
     /** Identificador que debe aparecer en el archivo de datos. */
     const val NAME = "pillremind-backup"
 
-    /** Versión del formato de datos. Se incrementa si cambia el esquema. */
+    /**
+     * Versión del formato de datos. Se incrementa si cambia el esquema.
+     *
+     * Las unidades (`unit`/`unitSnapshot`) son texto libre: aceptan tanto
+     * códigos estables como etiquetas legacy, que se normalizan al importar y
+     * al exportar.
+     */
     const val VERSION = 2
 }
 

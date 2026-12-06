@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteConstraintException
 import androidx.room.Room
 import com.andres.pillremind.data.local.database.AppDatabase
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.data.local.entity.ProfileEntity
 import com.andres.pillremind.data.local.entity.UserEntity
 import com.andres.pillremind.domain.model.Medication
@@ -73,7 +74,7 @@ class MedicationRepositoryBulkInsertTest {
                         profileId = profileId,
                         name = "Enalapril",
                         dose = 5.0,
-                        unit = "mg",
+                        unit = DoseUnit.Standard.MG,
                         startDate = today
                     ),
                     schedules = listOf(
@@ -86,7 +87,7 @@ class MedicationRepositoryBulkInsertTest {
                         profileId = profileId,
                         name = "Ibuprofeno",
                         dose = 600.0,
-                        unit = "mg",
+                        unit = DoseUnit.Standard.MG,
                         startDate = today
                     ),
                     schedules = listOf(
@@ -122,7 +123,7 @@ class MedicationRepositoryBulkInsertTest {
                         profileId = profileId,
                         name = "Metotrexato",
                         dose = 2.5,
-                        unit = "mg",
+                        unit = DoseUnit.Standard.MG,
                         startDate = LocalDate.of(2026, 11, 10)
                     ),
                     schedules = listOf(
@@ -150,7 +151,7 @@ class MedicationRepositoryBulkInsertTest {
                 profileId = profileId,
                 name = "Enalapril",
                 dose = 5.0,
-                unit = "mg",
+                unit = DoseUnit.Standard.MG,
                 startDate = today
             ),
             schedules = listOf(
@@ -166,7 +167,7 @@ class MedicationRepositoryBulkInsertTest {
                 profileId = profileId + 999,
                 name = "Ibuprofeno",
                 dose = 600.0,
-                unit = "mg",
+                unit = DoseUnit.Standard.MG,
                 startDate = today
             ),
             schedules = listOf(
@@ -215,7 +216,7 @@ class MedicationRepositoryBulkInsertTest {
                 profileId = profileId,
                 name = "Enalapril",
                 dose = 5.0,
-                unit = "mg",
+                unit = DoseUnit.Standard.MG,
                 startDate = today
             ),
             schedules = listOf(

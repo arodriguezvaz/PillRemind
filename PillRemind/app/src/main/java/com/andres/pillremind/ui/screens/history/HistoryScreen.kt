@@ -30,6 +30,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.StatisticsIntake
 import com.andres.pillremind.domain.model.StatisticsStatus
 import com.andres.pillremind.ui.components.AppSearchField
@@ -339,7 +340,7 @@ private fun previewIntake(
     takenAt = takenAt,
     medicationName = if (archived) "Omeprazol" else "Ibuprofeno",
     dose = if (archived) 20.0 else 600.0,
-    unit = "mg",
+    unit = DoseUnit.Standard.MG,
     imageUrl = null,
     isArchived = archived,
 )

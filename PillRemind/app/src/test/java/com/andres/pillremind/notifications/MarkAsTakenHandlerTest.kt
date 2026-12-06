@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.Intake
 import com.andres.pillremind.domain.repository.IntakeRepository
 import io.mockk.Runs
@@ -115,7 +116,8 @@ class MarkAsTakenHandlerTest {
         id = INTAKE_ID,
         medicationId = 10,
         scheduledAt = LocalDateTime.of(2026, 10, 29, 9, 0),
-        takenAt = takenAt
+        takenAt = takenAt,
+        unitSnapshot = DoseUnit.Standard.MG
     )
 
     private fun postNotification() {

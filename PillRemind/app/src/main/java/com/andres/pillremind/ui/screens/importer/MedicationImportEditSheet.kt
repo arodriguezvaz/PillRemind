@@ -23,15 +23,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.input.KeyboardType
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.Schedule
 import com.andres.pillremind.domain.model.ScheduleRule
 import com.andres.pillremind.ui.components.AppButton
-import com.andres.pillremind.ui.components.AppDropdownField
+import com.andres.pillremind.ui.components.DoseUnitDropdownField
+import com.andres.pillremind.ui.components.DoseUnitRequiredSaver
+import com.andres.pillremind.ui.components.doseUnitOptions
+import com.andres.pillremind.ui.components.isUsable
 import com.andres.pillremind.ui.components.AppFormField
 import com.andres.pillremind.ui.components.AppTextField
 import com.andres.pillremind.ui.components.ButtonSize
@@ -51,14 +54,16 @@ import java.time.LocalTime
 internal fun MedicationImportEditSheet(
     item: MedicationImportItemUi,
     onDismiss: () -> Unit,
-    onApply: (String, String, String, List<ScheduleRule>, List<LocalTime>, Boolean) -> Unit
+    onApply: (String, String, DoseUnit, List<ScheduleRule>, List<LocalTime>, Boolean) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val unitOptions = stringArrayResource(R.array.medication_units).toList()
+    val unitOptions = doseUnitOptions(item.unit)
 
     var name by rememberSaveable(item.key) { mutableStateOf(item.name) }
     var dose by rememberSaveable(item.key) { mutableStateOf(item.doseText) }
-    var unit by rememberSaveable(item.key) { mutableStateOf(item.unit) }
+    var unit by rememberSaveable(item.key, stateSaver = DoseUnitRequiredSaver) {
+        mutableStateOf(item.unit)
+    }
     var chronic by rememberSaveable(item.key) { mutableStateOf(item.isChronic) }
 
     val form = rememberSaveable(item.key, saver = ScheduleFormStateSaver) {
@@ -82,7 +87,7 @@ internal fun MedicationImportEditSheet(
     val parsedDose = parseDoseInput(dose)
     val canApply = name.isNotBlank() &&
             parsedDose != null &&
-            unit.isNotBlank() &&
+            unit.isUsable() &&
             form.isValid()
 
     ModalBottomSheet(
@@ -143,7 +148,7 @@ internal fun MedicationImportEditSheet(
                     label = stringResource(R.string.unidad),
                     modifier = Modifier.weight(1f)
                 ) {
-                    AppDropdownField(
+                    DoseUnitDropdownField(
                         value = unit,
                         options = unitOptions,
                         onOptionSelected = { unit = it },

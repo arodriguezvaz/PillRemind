@@ -26,15 +26,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.MedicationDraft
 import com.andres.pillremind.ui.components.AppButton
-import com.andres.pillremind.ui.components.AppDropdownField
+import com.andres.pillremind.ui.components.DoseUnitDropdownField
+import com.andres.pillremind.ui.components.DoseUnitSaver
+import com.andres.pillremind.ui.components.doseUnitOptions
+import com.andres.pillremind.ui.components.isUsable
+import com.andres.pillremind.ui.components.labelText
 import com.andres.pillremind.ui.components.AppFormField
 import com.andres.pillremind.ui.components.AppFormSection
 import com.andres.pillremind.ui.components.AppScrollWithFooter
@@ -65,21 +69,26 @@ internal fun ScanResultContent(
     }
 
     val draft = state.draft
-    val unitOptions = stringArrayResource(R.array.medication_units).toList()
+    val unitOptions = doseUnitOptions(draft?.unit)
     val doseChipColors = FilterChipDefaults.filterChipColors(
         selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
         selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
     )
     var name by rememberSaveable(draft) { mutableStateOf(draft?.name.orEmpty()) }
     var dose by rememberSaveable(draft) { mutableStateOf(draft?.doseText.orEmpty()) }
-    var unit by rememberSaveable(draft) { mutableStateOf(draft?.unit.orEmpty()) }
+    var unit by rememberSaveable(draft, stateSaver = DoseUnitSaver) {
+        mutableStateOf(draft?.unit)
+    }
     var useBoxPhoto by rememberSaveable(state.boxPhotoUri) {
         mutableStateOf(state.boxPhotoUri != null)
     }
 
     val parsedDose = parseDoseInput(dose)
     val doseInvalid = dose.isNotBlank() && parsedDose == null
-    val canApply = name.isNotBlank() && parsedDose != null && unit in unitOptions
+    val canApply = name.isNotBlank() &&
+        parsedDose != null &&
+        unit.isUsable() &&
+        unit in unitOptions
 
     AppScrollWithFooter(
         modifier = Modifier.fillMaxSize(),
@@ -184,7 +193,7 @@ internal fun ScanResultContent(
                         label = stringResource(R.string.unidad),
                         modifier = fieldModifier
                     ) {
-                        AppDropdownField(
+                        DoseUnitDropdownField(
                             value = unit,
                             options = unitOptions,
                             onOptionSelected = { unit = it },
@@ -226,7 +235,7 @@ internal fun ScanResultContent(
         val strengthDose = draft?.strengthDoseText
         val strengthUnit = draft?.strengthUnit
         val showStrengthChip = draft?.strengthText?.contains('/') != true &&
-            strengthUnit != "%" && strengthUnit != "ml"
+            strengthUnit != DoseUnit.Standard.PERCENT && strengthUnit != DoseUnit.Standard.ML
         val hasIntakeChip = intakeDose != null && intakeUnit != null
         val hasStrengthChip = strengthDose != null && strengthUnit != null && showStrengthChip
         if (hasIntakeChip || hasStrengthChip) {
@@ -251,7 +260,7 @@ internal fun ScanResultContent(
                                     stringResource(
                                         R.string.scan_cn_dose_intake,
                                         intakeDose,
-                                        intakeUnit
+                                        intakeUnit.labelText()
                                     )
                                 )
                             },
@@ -270,7 +279,7 @@ internal fun ScanResultContent(
                                     stringResource(
                                         R.string.scan_cn_dose_strength,
                                         strengthDose,
-                                        strengthUnit
+                                        strengthUnit.labelText()
                                     )
                                 )
                             },
@@ -281,7 +290,7 @@ internal fun ScanResultContent(
             }
         }
 
-        if (draft?.presentation != null && dose.isBlank() && unit.isBlank()) {
+        if (draft?.presentation != null && dose.isBlank() && unit == null) {
             Text(
                 text = stringResource(R.string.scan_result_no_dose),
                 style = MaterialTheme.typography.bodySmall,

@@ -6,6 +6,7 @@ import com.andres.pillremind.data.local.entity.ProfileEntity
 import com.andres.pillremind.data.local.entity.ScheduleEntity
 import com.andres.pillremind.data.local.entity.UserEntity
 import com.andres.pillremind.data.mapper.toEntity
+import com.andres.pillremind.domain.model.DoseUnit
 import java.time.LocalDateTime
 
 /**
@@ -89,7 +90,7 @@ private fun MedicationEntity.toBackupDto(imagePaths: Map<String, String>): Backu
         profileId = profileId,
         name = name,
         dose = dose,
-        unit = unit,
+        unit = DoseUnit.fromCode(unit).code,
         isChronic = isChronic,
         startDate = startDate.toString(),
         endDate = endDate?.toString(),
@@ -122,7 +123,7 @@ private fun IntakeEntity.toBackupDto(): BackupIntakeDto = BackupIntakeDto(
     takenAt = takenAt?.toString(),
     medicationNameSnapshot = medicationNameSnapshot,
     doseSnapshot = doseSnapshot,
-    unitSnapshot = unitSnapshot,
+    unitSnapshot = DoseUnit.fromCode(unitSnapshot).code,
     createdAt = createdAt.toString(),
     updatedAt = updatedAt.toString()
 )
@@ -155,7 +156,7 @@ private fun BackupMedicationDto.toEntity(imagePaths: Map<String, String>): Medic
         profileId = profileId,
         name = name,
         dose = dose,
-        unit = unit,
+        unit = DoseUnit.fromCode(unit).code,
         isChronic = isChronic,
         startDate = parseBackupDate(startDate, "medicamento"),
         endDate = endDate?.let { parseBackupDate(it, "medicamento") },
@@ -180,7 +181,7 @@ private fun BackupIntakeDto.toEntity(): IntakeEntity = IntakeEntity(
     takenAt = takenAt?.let { parseBackupDateTime(it, "toma") },
     medicationNameSnapshot = medicationNameSnapshot,
     doseSnapshot = doseSnapshot,
-    unitSnapshot = unitSnapshot,
+    unitSnapshot = DoseUnit.fromCode(unitSnapshot).code,
     createdAt = parseBackupDateTime(createdAt, "toma"),
     updatedAt = parseBackupDateTime(updatedAt, "toma")
 )

@@ -2,6 +2,7 @@ package com.andres.pillremind.ui.screens.profile
 
 import android.net.Uri
 import com.andres.pillremind.data.local.session.SessionManager
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.data.pdf.AdherencePdfFileStore
 import com.andres.pillremind.data.pdf.AdherencePdfGenerator
 import com.andres.pillremind.data.pdf.AdherencePdfLabels
@@ -147,7 +148,7 @@ class ProfileReportViewModelTest {
         takenAt = takenAt,
         medicationName = "Ibuprofeno",
         dose = 600.0,
-        unit = "mg",
+        unit = DoseUnit.Standard.MG,
         imageUrl = null,
         isArchived = false
     )

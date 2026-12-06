@@ -4,6 +4,7 @@ import android.net.Uri
 import android.util.Log
 import com.andres.pillremind.data.local.session.SessionManager
 import com.andres.pillremind.data.utils.ImageStore
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.Medication
 import com.andres.pillremind.domain.model.Schedule
 import com.andres.pillremind.domain.model.ScheduleRule
@@ -27,7 +28,7 @@ data class MedicationFormInput(
     val photoUri: Uri? = null,
     val currentImagePath: String? = null,
     val dose: Double,
-    val unit: String,
+    val unit: DoseUnit,
     val startDate: LocalDate,
     val endDate: LocalDate? = null,
     val scheduleRules: List<ScheduleRule>,
@@ -35,7 +36,6 @@ data class MedicationFormInput(
     val isChronic: Boolean
 ) {
     val trimmedName: String get() = name.trim()
-    val normalizedUnit: String get() = unit.trim()
 }
 
 /**
@@ -81,7 +81,7 @@ class MedicationPersistenceCoordinator @Inject constructor(
             profileId = activeProfileId,
             imageUrl = imagePath,
             dose = input.dose,
-            unit = input.normalizedUnit,
+            unit = input.unit,
             startDate = input.startDate,
             endDate = input.endDate,
             isChronic = input.isChronic
@@ -143,7 +143,7 @@ class MedicationPersistenceCoordinator @Inject constructor(
             name = input.trimmedName,
             imageUrl = imagePath,
             dose = input.dose,
-            unit = input.normalizedUnit,
+            unit = input.unit,
             startDate = input.startDate,
             endDate = input.endDate,
             isChronic = input.isChronic,

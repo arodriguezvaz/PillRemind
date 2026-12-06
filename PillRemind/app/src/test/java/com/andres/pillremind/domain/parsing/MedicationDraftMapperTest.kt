@@ -1,6 +1,7 @@
 package com.andres.pillremind.domain.parsing
 
 import com.andres.pillremind.domain.model.CimaMedication
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.DraftSource
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -41,11 +42,11 @@ class MedicationDraftMapperTest {
 
         assertEquals("NASONEX 50 MICROGRAMOS", draft.name)
         assertEquals("1", draft.doseText)
-        assertEquals("puffs", draft.unit)
+        assertEquals(DoseUnit.Standard.PUFF, draft.unit)
         assertEquals("1", draft.intakeDoseText)
-        assertEquals("puffs", draft.intakeUnit)
+        assertEquals(DoseUnit.Standard.PUFF, draft.intakeUnit)
         assertEquals("50", draft.strengthDoseText)
-        assertEquals("mcg", draft.strengthUnit)
+        assertEquals(DoseUnit.Standard.MCG, draft.strengthUnit)
         assertEquals(DraftSource.CIMA, draft.source)
         assertFalse(draft.notCatalogued)
         assertEquals(retrievedAt, draft.retrievedAt)
@@ -63,10 +64,10 @@ class MedicationDraftMapperTest {
 
         assertEquals("MUCIBRON FORTE 6 MG/ML", draft.name)
         assertEquals("", draft.doseText)
-        assertEquals("", draft.unit)
+        assertNull(draft.unit)
         assertNull(draft.intakeDoseText)
         assertEquals("6", draft.strengthDoseText)
-        assertEquals("mg", draft.strengthUnit)
+        assertEquals(DoseUnit.Standard.MG, draft.strengthUnit)
         assertEquals("6 mg/ml", draft.strengthText)
     }
 
@@ -83,9 +84,9 @@ class MedicationDraftMapperTest {
 
         assertEquals("RYALTRIS 25 MICROGRAMOS/600 MICROGRAMOS", draft.name)
         assertEquals("1", draft.doseText)
-        assertEquals("puffs", draft.unit)
+        assertEquals(DoseUnit.Standard.PUFF, draft.unit)
         assertEquals("25", draft.strengthDoseText)
-        assertEquals("mcg", draft.strengthUnit)
+        assertEquals(DoseUnit.Standard.MCG, draft.strengthUnit)
     }
 
     @Test
@@ -94,18 +95,18 @@ class MedicationDraftMapperTest {
             fields = BoxFields(
                 name = "Nasonex",
                 strengthDoseText = "50",
-                strengthUnit = "mcg",
+                strengthUnit = DoseUnit.Standard.MCG,
                 strengthText = "50 microgramos",
                 form = "pulverización",
                 intakeDoseText = "1",
-                intakeUnit = "puffs"
+                intakeUnit = DoseUnit.Standard.PUFF
             ),
             cn = "663526"
         )
 
         assertEquals("Nasonex", draft.name)
         assertEquals("1", draft.doseText)
-        assertEquals("puffs", draft.unit)
+        assertEquals(DoseUnit.Standard.PUFF, draft.unit)
         assertEquals("663526", draft.cn)
         assertEquals(DraftSource.OCR, draft.source)
         assertTrue(draft.notCatalogued)
@@ -117,7 +118,7 @@ class MedicationDraftMapperTest {
             fields = BoxFields(
                 name = "Tritab",
                 strengthDoseText = "200",
-                strengthUnit = "mg",
+                strengthUnit = DoseUnit.Standard.MG,
                 strengthText = "200 mg/5 ml",
                 form = "polvo"
             ),
@@ -126,7 +127,7 @@ class MedicationDraftMapperTest {
 
         assertEquals("Tritab", draft.name)
         assertEquals("", draft.doseText)
-        assertEquals("", draft.unit)
+        assertNull(draft.unit)
         assertEquals("200 mg/5 ml", draft.strengthText)
     }
 
@@ -141,9 +142,9 @@ class MedicationDraftMapperTest {
         )
 
         assertEquals("", draft.doseText)
-        assertEquals("", draft.unit)
+        assertNull(draft.unit)
         assertEquals("10", draft.strengthDoseText)
-        assertEquals("%", draft.strengthUnit)
+        assertEquals(DoseUnit.Standard.PERCENT, draft.strengthUnit)
     }
 
     @Test
@@ -157,9 +158,9 @@ class MedicationDraftMapperTest {
         )
 
         assertEquals("", draft.doseText)
-        assertEquals("", draft.unit)
+        assertNull(draft.unit)
         assertEquals("120", draft.strengthDoseText)
-        assertEquals("ml", draft.strengthUnit)
+        assertEquals(DoseUnit.Standard.ML, draft.strengthUnit)
     }
 
     @Test
@@ -168,7 +169,7 @@ class MedicationDraftMapperTest {
             fields = BoxFields(
                 name = "MABOdol",
                 strengthDoseText = "120",
-                strengthUnit = "ml",
+                strengthUnit = DoseUnit.Standard.ML,
                 strengthText = "120 ml"
             ),
             cn = null
@@ -176,7 +177,7 @@ class MedicationDraftMapperTest {
 
         assertEquals("MABOdol", draft.name)
         assertEquals("", draft.doseText)
-        assertEquals("", draft.unit)
+        assertNull(draft.unit)
         assertEquals("120 ml", draft.strengthText)
     }
 
@@ -200,11 +201,11 @@ class MedicationDraftMapperTest {
 
     @Test
     fun `parseDose acepta microgramos y combinaciones`() {
-        assertEquals("50" to "mcg", MedicationDraftMapper.parseDose("50 µg"))
-        assertEquals("6" to "mg", MedicationDraftMapper.parseDose("6 mg/ml"))
-        assertEquals("10" to "%", MedicationDraftMapper.parseDose("10 %"))
+        assertEquals("50" to DoseUnit.Standard.MCG, MedicationDraftMapper.parseDose("50 µg"))
+        assertEquals("6" to DoseUnit.Standard.MG, MedicationDraftMapper.parseDose("6 mg/ml"))
+        assertEquals("10" to DoseUnit.Standard.PERCENT, MedicationDraftMapper.parseDose("10 %"))
         assertEquals(
-            "25" to "mcg",
+            "25" to DoseUnit.Standard.MCG,
             MedicationDraftMapper.parseDose("25 microgramos/600 microgramos/dosis")
         )
         assertNull(MedicationDraftMapper.parseDose(null))
@@ -228,7 +229,7 @@ class MedicationDraftMapperTest {
         assertTrue(draft.nameConfident)
         assertEquals("120 ml", draft.presentation)
         assertEquals("", draft.doseText)
-        assertEquals("", draft.unit)
+        assertNull(draft.unit)
         assertNull(draft.strengthText)
     }
 
@@ -238,7 +239,7 @@ class MedicationDraftMapperTest {
             fields = BoxFields(
                 name = "Producto",
                 strengthDoseText = "10",
-                strengthUnit = "%",
+                strengthUnit = DoseUnit.Standard.PERCENT,
                 strengthText = "10%"
             ),
             cn = null
@@ -246,7 +247,7 @@ class MedicationDraftMapperTest {
 
         assertEquals("Producto", draft.name)
         assertEquals("", draft.doseText)
-        assertEquals("", draft.unit)
+        assertNull(draft.unit)
         assertEquals("10%", draft.strengthText)
     }
 
@@ -272,11 +273,11 @@ class MedicationDraftMapperTest {
 
     @Test
     fun `parseDose normaliza miles espanoles decimales y gramos`() {
-        assertEquals("25000" to "UI", MedicationDraftMapper.parseDose("25000 UI"))
-        assertEquals("10000" to "UI", MedicationDraftMapper.parseDose("10.000 UI"))
-        assertEquals("1" to "g", MedicationDraftMapper.parseDose("1 gramo"))
-        assertEquals("2.5" to "mg", MedicationDraftMapper.parseDose("2,5 mg"))
-        assertEquals("0.125" to "mg", MedicationDraftMapper.parseDose("0.125 mg"))
-        assertEquals("50" to "mcg", MedicationDraftMapper.parseDose("50 ug"))
+        assertEquals("25000" to DoseUnit.Standard.IU, MedicationDraftMapper.parseDose("25000 UI"))
+        assertEquals("10000" to DoseUnit.Standard.IU, MedicationDraftMapper.parseDose("10.000 UI"))
+        assertEquals("1" to DoseUnit.Standard.G, MedicationDraftMapper.parseDose("1 gramo"))
+        assertEquals("2.5" to DoseUnit.Standard.MG, MedicationDraftMapper.parseDose("2,5 mg"))
+        assertEquals("0.125" to DoseUnit.Standard.MG, MedicationDraftMapper.parseDose("0.125 mg"))
+        assertEquals("50" to DoseUnit.Standard.MCG, MedicationDraftMapper.parseDose("50 ug"))
     }
 }

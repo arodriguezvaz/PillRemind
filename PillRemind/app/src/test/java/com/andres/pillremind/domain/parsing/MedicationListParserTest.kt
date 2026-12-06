@@ -1,5 +1,6 @@
 package com.andres.pillremind.domain.parsing
 
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.MedicationImportWarning
 import java.time.LocalTime
 import org.junit.Assert.assertEquals
@@ -50,7 +51,7 @@ class MedicationListParserTest {
         val ryaltr = medications[0]
         assertEquals("RYALTRIS 25/600MCG/PULSACION", ryaltr.name)
         assertEquals("2", ryaltr.doseText)
-        assertEquals("pulsaciones", ryaltr.unit)
+        assertEquals(DoseUnit.Standard.PULSE, ryaltr.unit)
         assertEquals(1, ryaltr.everyNDays)
         assertEquals(listOf(LocalTime.of(9, 0)), ryaltr.times)
         assertTrue(ryaltr.isChronic)
@@ -58,12 +59,12 @@ class MedicationListParserTest {
         val relvar = medications[1]
         assertEquals("RELVAR ELLIPTA 92/22MCG", relvar.name)
         assertEquals("1", relvar.doseText)
-        assertEquals("dosis", relvar.unit)
+        assertEquals(DoseUnit.Standard.DOSE, relvar.unit)
         assertTrue(relvar.isChronic)
 
         val enalapril = medications[2]
         assertEquals("ENALAPRIL 5MG", enalapril.name)
-        assertEquals("comprimidos", enalapril.unit)
+        assertEquals(DoseUnit.Standard.TABLET, enalapril.unit)
         assertEquals(listOf(LocalTime.of(9, 0), LocalTime.of(21, 0)), enalapril.times)
         assertFalse(enalapril.isChronic)
     }
@@ -140,7 +141,7 @@ class MedicationListParserTest {
         )
 
         assertEquals(1, medications.size)
-        assertEquals("dosis", medications.single().unit)
+        assertEquals(DoseUnit.Standard.DOSE, medications.single().unit)
         assertTrue(MedicationImportWarning.UNKNOWN_UNIT in medications.single().warnings)
     }
 
@@ -219,7 +220,7 @@ class MedicationListParserTest {
         )
 
         assertEquals("0.5", medications.single().doseText)
-        assertEquals("comprimidos", medications.single().unit)
+        assertEquals(DoseUnit.Standard.TABLET, medications.single().unit)
     }
 
     @Test
@@ -368,7 +369,7 @@ class MedicationListParserTest {
         assertEquals("IBUPROFENO 600 MG", medications[0].name)
         assertEquals("OMEPRAZOL 20 MG", medications[1].name)
         assertEquals("NASONEX 50 MCG", medications[2].name)
-        assertEquals("puffs", medications[2].unit)
+        assertEquals(DoseUnit.Standard.PUFF, medications[2].unit)
     }
 
     @Test
@@ -386,8 +387,8 @@ class MedicationListParserTest {
         )
 
         assertEquals(3, medications.size)
-        assertEquals("pulsaciones", medications[0].unit)
-        assertEquals("pulsaciones", medications[1].unit)
-        assertEquals("puffs", medications[2].unit)
+        assertEquals(DoseUnit.Standard.PULSE, medications[0].unit)
+        assertEquals(DoseUnit.Standard.PULSE, medications[1].unit)
+        assertEquals(DoseUnit.Standard.PUFF, medications[2].unit)
     }
 }

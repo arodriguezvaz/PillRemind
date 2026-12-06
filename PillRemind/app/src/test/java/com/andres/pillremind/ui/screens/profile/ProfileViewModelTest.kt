@@ -2,6 +2,7 @@ package com.andres.pillremind.ui.screens.profile
 
 import android.net.Uri
 import com.andres.pillremind.data.local.session.SessionManager
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.data.utils.ImageStore
 import com.andres.pillremind.domain.model.BloodType
 import com.andres.pillremind.domain.model.Medication
@@ -198,7 +199,7 @@ class ProfileViewModelTest {
             name = "Enalapril",
             imageUrl = "/files/med_1.jpg",
             dose = 10.0,
-            unit = "mg",
+            unit = DoseUnit.Standard.MG,
             startDate = LocalDate.of(2026, 1, 1),
         )
         val archivedMed = Medication(
@@ -207,7 +208,7 @@ class ProfileViewModelTest {
             name = "Ibuprofeno",
             imageUrl = "/files/med_2.jpg",
             dose = 600.0,
-            unit = "mg",
+            unit = DoseUnit.Standard.MG,
             startDate = LocalDate.of(2026, 1, 1),
             deletedAt = LocalDateTime.of(2026, 2, 1, 10, 0),
         )

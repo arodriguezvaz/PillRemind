@@ -7,6 +7,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.IntakeVisualState
 import com.andres.pillremind.domain.model.IntakeWithMedication
 import com.andres.pillremind.ui.theme.PillRemindTheme
@@ -115,7 +116,7 @@ class IntakeCardTest {
             takenAt = takenAt,
             medicationName = "Ibuprofeno",
             dose = 600.0,
-            unit = "mg",
+            unit = DoseUnit.Standard.MG,
             imageUrl = null,
             profileName = "Ana"
         )

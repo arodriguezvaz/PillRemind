@@ -1,6 +1,7 @@
 package com.andres.pillremind.data.mapper
 
 import com.andres.pillremind.data.local.projections.IntakeWithMedicationRow
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.IntakeWithMedication
 
 /**
@@ -14,7 +15,7 @@ fun IntakeWithMedicationRow.toDomain(): IntakeWithMedication = IntakeWithMedicat
     takenAt = takenAt,
     medicationName = medicationName,
     dose = dose,
-    unit = unit,
+    unit = DoseUnit.fromCode(unit),
     imageUrl = imageUrl,
     profileName = profileName
 )

@@ -21,8 +21,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.StatisticsIntake
 import com.andres.pillremind.domain.model.StatisticsStatus
+import com.andres.pillremind.ui.components.labelFor
 import com.andres.pillremind.ui.theme.AppElevation
 import com.andres.pillremind.ui.theme.AppSpacing
 import com.andres.pillremind.ui.theme.PillRemindTheme
@@ -133,7 +135,7 @@ private fun IntakeSummary(
             )
         }
         Text(
-            text = "${intake.dose} ${intake.unit}",
+            text = "${intake.dose} ${intake.unit.labelFor(intake.dose)}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -274,7 +276,7 @@ private fun previewIntake(taken: Boolean, archived: Boolean = false): Statistics
         takenAt = if (taken) LocalDateTime.of(2026, 11, 5, 9, 5) else null,
         medicationName = "Ibuprofeno",
         dose = 600.0,
-        unit = "mg",
+        unit = DoseUnit.Standard.MG,
         imageUrl = null,
         isArchived = archived
     )

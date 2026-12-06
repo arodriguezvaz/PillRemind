@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.Intake
 import com.andres.pillremind.domain.model.Medication
 import com.andres.pillremind.domain.model.Profile
@@ -187,14 +188,11 @@ class AlarmNotificationHandlerTest {
     @Test
     fun `muestra la dosis en singular cuando la toma es una unidad`() = runTest {
         notificationPermissionGranted = true
-        // La unidad se guarda como texto localizado, así que el test usa el
-        // par plural/singular del idioma activo en lugar de hardcodear español.
-        val pluralUnits = context.resources.getStringArray(R.array.medication_units)
-        val singularUnits = context.resources.getStringArray(R.array.medication_units_singular)
-        val unitIndex = pluralUnits.indices.first { pluralUnits[it] != singularUnits[it] }
+        // La unidad se guarda como código estable; la etiqueta singular sale
+        // del recurso del idioma activo (inglés por defecto en el test).
         coEvery { intakeRepository.getIntakeById(INTAKE_ID) } returns createIntake()
         coEvery { medicationRepository.getMedicationByIdOnce(MEDICATION_ID) } returns
-            createMedication(dose = 1.0, unit = pluralUnits[unitIndex])
+            createMedication(dose = 1.0, unit = DoseUnit.Standard.TABLET)
         coEvery { profileRepository.getProfileByIdOnce(PROFILE_ID) } returns createProfile()
 
         handler.handle(INTAKE_ID)
@@ -204,8 +202,25 @@ class AlarmNotificationHandlerTest {
             context.getString(
                 R.string.notification_text,
                 "09:00",
-                "1 ${singularUnits[unitIndex]}"
+                "1 ${context.getString(R.string.unit_tablet_singular)}"
             ),
+            notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+        )
+    }
+
+    @Test
+    fun `singulariza la unidad en ingles`() = runTest {
+        notificationPermissionGranted = true
+        coEvery { intakeRepository.getIntakeById(INTAKE_ID) } returns createIntake()
+        coEvery { medicationRepository.getMedicationByIdOnce(MEDICATION_ID) } returns
+            createMedication(dose = 1.0, unit = DoseUnit.Standard.TABLET)
+        coEvery { profileRepository.getProfileByIdOnce(PROFILE_ID) } returns createProfile()
+
+        handler.handle(INTAKE_ID)
+
+        val notification = shadowOf(notificationManager).allNotifications.single()
+        assertEquals(
+            context.getString(R.string.notification_text, "09:00", "1 tablet"),
             notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
         )
     }
@@ -216,7 +231,7 @@ class AlarmNotificationHandlerTest {
         notificationPermissionGranted = true
         coEvery { intakeRepository.getIntakeById(INTAKE_ID) } returns createIntake()
         coEvery { medicationRepository.getMedicationByIdOnce(MEDICATION_ID) } returns
-            createMedication(dose = 1.0, unit = "comprimidos")
+            createMedication(dose = 1.0, unit = DoseUnit.Standard.TABLET)
         coEvery { profileRepository.getProfileByIdOnce(PROFILE_ID) } returns createProfile()
 
         handler.handle(INTAKE_ID)
@@ -229,11 +244,20 @@ class AlarmNotificationHandlerTest {
     }
 
     @Test
-    fun `las unidades singular y plural estan alineadas`() {
-        val plural = context.resources.getStringArray(R.array.medication_units)
-        val singular = context.resources.getStringArray(R.array.medication_units_singular)
+    fun `muestra tal cual una unidad desconocida`() = runTest {
+        notificationPermissionGranted = true
+        coEvery { intakeRepository.getIntakeById(INTAKE_ID) } returns createIntake()
+        coEvery { medicationRepository.getMedicationByIdOnce(MEDICATION_ID) } returns
+            createMedication(dose = 1.0, unit = DoseUnit.Other("grageas"))
+        coEvery { profileRepository.getProfileByIdOnce(PROFILE_ID) } returns createProfile()
 
-        assertEquals(plural.size, singular.size)
+        handler.handle(INTAKE_ID)
+
+        val notification = shadowOf(notificationManager).allNotifications.single()
+        assertEquals(
+            context.getString(R.string.notification_text, "09:00", "1 grageas"),
+            notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+        )
     }
 
     @Test
@@ -289,13 +313,14 @@ class AlarmNotificationHandlerTest {
         id = INTAKE_ID,
         medicationId = MEDICATION_ID,
         scheduledAt = LocalDateTime.of(2026, 10, 29, 9, 0),
-        takenAt = takenAt
+        takenAt = takenAt,
+        unitSnapshot = DoseUnit.Standard.MG
     )
 
     private fun createMedication(
         deletedAt: LocalDateTime? = null,
         dose: Double = 600.0,
-        unit: String = "mg"
+        unit: DoseUnit = DoseUnit.Standard.MG
     ) = Medication(
         id = MEDICATION_ID,
         profileId = PROFILE_ID,

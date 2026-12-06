@@ -36,7 +36,7 @@ data class MedicationDraft(
     val nameCandidates: List<String> = emptyList(),
     val nameConfident: Boolean = true,
     val doseText: String = "",
-    val unit: String = "",
+    val unit: DoseUnit? = null,
     val form: String? = null,
     val strengthText: String? = null,
     val presentation: String? = null,
@@ -45,7 +45,7 @@ data class MedicationDraft(
     val notCatalogued: Boolean = false,
     val retrievedAt: LocalDate? = null,
     val intakeDoseText: String? = null,
-    val intakeUnit: String? = null,
+    val intakeUnit: DoseUnit? = null,
     val strengthDoseText: String? = null,
-    val strengthUnit: String? = null
+    val strengthUnit: DoseUnit? = null
 )

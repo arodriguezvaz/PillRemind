@@ -1,6 +1,7 @@
 package com.andres.pillremind.ui.screens.home
 
 import com.andres.pillremind.data.local.session.SessionManager
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.IntakeWithMedication
 import com.andres.pillremind.domain.repository.IntakeRepository
 import com.andres.pillremind.domain.repository.MedicationRepository
@@ -125,7 +126,7 @@ class HomeViewModelMidnightRaceTest {
             takenAt = null,
             medicationName = "Ibuprofeno",
             dose = 600.0,
-            unit = "mg",
+            unit = DoseUnit.Standard.MG,
             imageUrl = null,
             profileName = "Andrés"
         )

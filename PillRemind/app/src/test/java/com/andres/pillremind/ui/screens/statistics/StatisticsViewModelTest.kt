@@ -2,6 +2,7 @@ package com.andres.pillremind.ui.screens.statistics
 
 import androidx.lifecycle.SavedStateHandle
 import com.andres.pillremind.data.local.session.SessionManager
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.StatisticsIntake
 import com.andres.pillremind.domain.model.StatisticsPeriod
 import com.andres.pillremind.domain.repository.IntakeRepository
@@ -284,7 +285,7 @@ class StatisticsViewModelTest {
         takenAt = takenAt,
         medicationName = "Ibuprofeno",
         dose = 600.0,
-        unit = "mg",
+        unit = DoseUnit.Standard.MG,
         imageUrl = null,
         isArchived = false
     )

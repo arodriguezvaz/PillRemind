@@ -1,6 +1,7 @@
 package com.andres.pillremind.domain.parsing
 
 import com.andres.pillremind.domain.model.CimaMedication
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.DraftSource
 import com.andres.pillremind.domain.model.MedicationDraft
 import java.util.Locale
@@ -43,7 +44,7 @@ object MedicationDraftMapper {
         return MedicationDraft(
             name = shortName(medication.name),
             doseText = dose?.first.orEmpty(),
-            unit = dose?.second.orEmpty(),
+            unit = dose?.second,
             form = medication.form,
             strengthText = medication.dosis,
             presentation = medication.presentation,
@@ -74,7 +75,7 @@ object MedicationDraftMapper {
             nameCandidates = fields.nameCandidates,
             nameConfident = fields.nameConfident,
             doseText = dose?.first.orEmpty(),
-            unit = dose?.second.orEmpty(),
+            unit = dose?.second,
             form = fields.form,
             strengthText = fields.strengthText,
             presentation = fields.presentationText,
@@ -98,10 +99,11 @@ object MedicationDraftMapper {
      */
     private fun simpleStrength(
         strengthText: String?,
-        strength: Pair<String, String>?
-    ): Pair<String, String>? {
+        strength: Pair<String, DoseUnit>?
+    ): Pair<String, DoseUnit>? {
         if (strength == null) return null
-        if (strength.second == "%" || strength.second == "ml") return null
+        if (strength.second == DoseUnit.Standard.PERCENT) return null
+        if (strength.second == DoseUnit.Standard.ML) return null
         if (strengthText?.contains('/') == true) return null
         return strength
     }
@@ -133,7 +135,7 @@ object MedicationDraftMapper {
      * En las combinaciones (`25 µg/600 µg`) usa el primer valor; el texto
      * completo se conserva en [MedicationDraft.strengthText].
      */
-    internal fun parseDose(dosis: String?): Pair<String, String>? {
+    internal fun parseDose(dosis: String?): Pair<String, DoseUnit>? {
         if (dosis.isNullOrBlank()) return null
         val match = DoseUnitNormalizer.strengthRegex.find(dosis) ?: return null
         val unit = DoseUnitNormalizer.normalizeUnit(match.groupValues[2]) ?: return null
@@ -143,20 +145,20 @@ object MedicationDraftMapper {
     /**
      * Unidad de toma sugerida para una forma farmacéutica.
      */
-    internal fun formToIntake(form: String?): Pair<String, String>? {
+    internal fun formToIntake(form: String?): Pair<String, DoseUnit>? {
         if (form.isNullOrBlank()) return null
         val upper = form.uppercase(Locale.ROOT)
         val unit = when {
-            upper.contains("COMPRIMID") -> "comprimidos"
-            upper.contains("CÁPSUL") || upper.contains("CAPSUL") -> "cápsulas"
-            upper.contains("SOBRE") -> "sobres"
-            upper.contains("PARCHE") -> "parches"
-            upper.contains("PULVERIZ") -> "puffs"
-            upper.contains("SUPOSITOR") -> "supositorios"
-            upper.contains("INYECT") -> "inyecciones"
-            upper.contains("GOTAS") -> "gotas"
-            upper.contains("VIAL") -> "viales"
-            upper.contains("AMPOLLA") -> "ampollas"
+            upper.contains("COMPRIMID") -> DoseUnit.Standard.TABLET
+            upper.contains("CÁPSUL") || upper.contains("CAPSUL") -> DoseUnit.Standard.CAPSULE
+            upper.contains("SOBRE") -> DoseUnit.Standard.SACHET
+            upper.contains("PARCHE") -> DoseUnit.Standard.PATCH
+            upper.contains("PULVERIZ") -> DoseUnit.Standard.PUFF
+            upper.contains("SUPOSITOR") -> DoseUnit.Standard.SUPPOSITORY
+            upper.contains("INYECT") -> DoseUnit.Standard.INJECTION
+            upper.contains("GOTAS") -> DoseUnit.Standard.DROP
+            upper.contains("VIAL") -> DoseUnit.Standard.VIAL
+            upper.contains("AMPOLLA") -> DoseUnit.Standard.AMPULE
             else -> return null
         }
         return "1" to unit

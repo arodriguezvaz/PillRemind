@@ -1,5 +1,6 @@
 package com.andres.pillremind.domain.parsing
 
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.ImportedMedication
 import com.andres.pillremind.domain.model.MedicationImportWarning
 import java.time.LocalTime
@@ -150,7 +151,7 @@ object MedicationListParser {
         val warnings = mutableListOf<MedicationImportWarning>()
         val unit = unitFor(rawUnit) ?: run {
             warnings += MedicationImportWarning.UNKNOWN_UNIT
-            "dosis"
+            DoseUnit.Standard.DOSE
         }
 
         val times: List<LocalTime>
@@ -261,27 +262,28 @@ object MedicationListParser {
     }
 
     /**
-     * Unidad de toma en el formato del desplegable de la app.
+     * Unidad de toma como [DoseUnit] estable; null si no se reconoce.
      */
-    private fun unitFor(raw: String): String? {
+    private fun unitFor(raw: String): DoseUnit? {
         val value = raw.uppercase(Locale.ROOT)
         return when {
-            value.startsWith("PULSACION") || value.startsWith("PULSACIÓN") -> "pulsaciones"
-            value.startsWith("PULVERIZ") || value.startsWith("PUFF") -> "puffs"
-            value.startsWith("DOSIS") -> "dosis"
-            value.startsWith("COMPRIMID") -> "comprimidos"
-            value.startsWith("CÁPSUL") || value.startsWith("CAPSUL") -> "cápsulas"
-            value.startsWith("SOBRE") -> "sobres"
-            value.startsWith("PARCHE") -> "parches"
-            value.startsWith("GOTA") -> "gotas"
-            value.startsWith("INYECC") -> "inyecciones"
-            value.startsWith("VIAL") -> "viales"
-            value.startsWith("AMPOLLA") -> "ampollas"
-            value.startsWith("SUPOSITOR") -> "supositorios"
-            value.startsWith("APLICACI") -> "aplicaciones"
-            value.startsWith("SPRAY") -> "sprays"
-            value.startsWith("UNIDAD") -> "dosis"
-            value == "ML" -> "ml"
+            value.startsWith("PULSACION") || value.startsWith("PULSACIÓN") ->
+                DoseUnit.Standard.PULSE
+            value.startsWith("PULVERIZ") || value.startsWith("PUFF") -> DoseUnit.Standard.PUFF
+            value.startsWith("DOSIS") -> DoseUnit.Standard.DOSE
+            value.startsWith("COMPRIMID") -> DoseUnit.Standard.TABLET
+            value.startsWith("CÁPSUL") || value.startsWith("CAPSUL") -> DoseUnit.Standard.CAPSULE
+            value.startsWith("SOBRE") -> DoseUnit.Standard.SACHET
+            value.startsWith("PARCHE") -> DoseUnit.Standard.PATCH
+            value.startsWith("GOTA") -> DoseUnit.Standard.DROP
+            value.startsWith("INYECC") -> DoseUnit.Standard.INJECTION
+            value.startsWith("VIAL") -> DoseUnit.Standard.VIAL
+            value.startsWith("AMPOLLA") -> DoseUnit.Standard.AMPULE
+            value.startsWith("SUPOSITOR") -> DoseUnit.Standard.SUPPOSITORY
+            value.startsWith("APLICACI") -> DoseUnit.Standard.APPLICATION
+            value.startsWith("SPRAY") -> DoseUnit.Standard.SPRAY
+            value.startsWith("UNIDAD") -> DoseUnit.Standard.DOSE
+            value == "ML" -> DoseUnit.Standard.ML
             else -> null
         }
     }
@@ -355,7 +357,7 @@ object MedicationListParser {
 
     private data class ParsedPosology(
         val doseText: String,
-        val unit: String,
+        val unit: DoseUnit,
         val times: List<LocalTime>,
         val everyNDays: Int,
         val warnings: List<MedicationImportWarning>

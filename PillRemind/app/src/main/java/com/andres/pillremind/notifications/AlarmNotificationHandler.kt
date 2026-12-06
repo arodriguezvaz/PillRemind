@@ -13,11 +13,14 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.andres.pillremind.MainActivity
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.Intake
 import com.andres.pillremind.domain.model.Medication
 import com.andres.pillremind.domain.repository.IntakeRepository
 import com.andres.pillremind.domain.repository.MedicationRepository
 import com.andres.pillremind.domain.repository.ProfileRepository
+import com.andres.pillremind.format.localized
+import com.andres.pillremind.format.singularRes
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
@@ -183,22 +186,19 @@ class AlarmNotificationHandler @Inject constructor(
      * Formatea la dosis para el aviso.
      *
      * Quita los decimales cuando no aportan información (`600.0` → `600`) y
-     * usa la forma singular de la unidad cuando la dosis es exactamente 1.
+     * traduce la unidad con los recursos del idioma activo, usando la forma
+     * singular cuando la dosis es exactamente 1.
      *
      * @param dose Cantidad que debe administrarse en cada toma.
      * @param unit Unidad guardada en el medicamento.
      * @return Dosis lista para mostrar, por ejemplo `600 mg` o `1 comprimido`.
      */
-    private fun formatDose(dose: Double, unit: String): String {
+    private fun formatDose(dose: Double, unit: DoseUnit): String {
         val value = if (dose % 1.0 == 0.0) dose.toLong().toString() else dose.toString()
-        val label = if (dose == 1.0) {
-            val units = context.resources.getStringArray(R.array.medication_units)
-            val singularUnits = context.resources.getStringArray(
-                R.array.medication_units_singular
-            )
-            singularUnits.getOrNull(units.indexOf(unit)) ?: unit
+        val label = if (dose == 1.0 && unit is DoseUnit.Standard) {
+            context.getString(unit.singularRes())
         } else {
-            unit
+            unit.localized(context)
         }
         return "$value $label"
     }

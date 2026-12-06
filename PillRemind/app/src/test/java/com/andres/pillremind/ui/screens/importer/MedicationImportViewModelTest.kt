@@ -3,6 +3,7 @@ package com.andres.pillremind.ui.screens.importer
 import android.net.Uri
 import android.util.Log
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.data.local.session.SessionManager
 import com.andres.pillremind.data.pdf.MedicationImportFileStore
 import com.andres.pillremind.domain.model.ImportedMedication
@@ -74,7 +75,7 @@ class MedicationImportViewModelTest {
         profileId = 1,
         name = "ENALAPRIL 5 MG",
         dose = 5.0,
-        unit = "mg",
+        unit = DoseUnit.Standard.MG,
         startDate = LocalDate.of(2026, 1, 1)
     )
 
@@ -82,14 +83,14 @@ class MedicationImportViewModelTest {
         ImportedMedication(
             name = "ENALAPRIL 5MG",
             doseText = "1",
-            unit = "comprimidos",
+            unit = DoseUnit.Standard.TABLET,
             times = listOf(LocalTime.of(9, 0)),
             isChronic = true
         ),
         ImportedMedication(
             name = "IBUPROFENO 600 MG",
             doseText = "1",
-            unit = "comprimidos",
+            unit = DoseUnit.Standard.TABLET,
             times = listOf(LocalTime.of(9, 0)),
             isChronic = false
         )
@@ -170,7 +171,7 @@ class MedicationImportViewModelTest {
         assertEquals(1, saved.size)
         assertEquals("IBUPROFENO 600 MG", saved.single().medication.name)
         assertEquals(1.0, saved.single().medication.dose, 0.001)
-        assertEquals("comprimidos", saved.single().medication.unit)
+        assertEquals(DoseUnit.Standard.TABLET, saved.single().medication.unit)
         assertEquals(startDate, saved.single().medication.startDate)
         assertEquals(listOf(LocalTime.of(9, 0)), saved.single().schedules.map { it.time })
         coVerify(exactly = 1) { reminderScheduler.generateWindow(any(), any()) }
@@ -259,7 +260,7 @@ class MedicationImportViewModelTest {
             key = newItem.key,
             name = "ENALAPRIL 5MG",
             doseText = "1",
-            unit = "comprimidos",
+            unit = DoseUnit.Standard.TABLET,
             scheduleRules = listOf(ScheduleRule.EveryNDays(1)),
             times = listOf(LocalTime.of(9, 0)),
             isChronic = true
@@ -543,7 +544,7 @@ class MedicationImportViewModelTest {
             key = existingItem.key,
             name = "ENALAPRIL 5MG",
             doseText = "2",
-            unit = "comprimidos",
+            unit = DoseUnit.Standard.TABLET,
             scheduleRules = listOf(ScheduleRule.EveryNDays(2)),
             times = listOf(LocalTime.of(9, 0)),
             isChronic = true
@@ -563,17 +564,17 @@ class MedicationImportViewModelTest {
                 ImportedMedication(
                     name = "   ",
                     doseText = "1",
-                    unit = "comprimidos"
+                    unit = DoseUnit.Standard.TABLET
                 ),
                 ImportedMedication(
                     name = "IBUPROFENO 600 MG",
                     doseText = "0",
-                    unit = "comprimidos"
+                    unit = DoseUnit.Standard.TABLET
                 ),
                 ImportedMedication(
                     name = "OMEPRAZOL 20 MG",
                     doseText = "NaN",
-                    unit = "cápsulas"
+                    unit = DoseUnit.Standard.CAPSULE
                 )
             )
         )
@@ -598,7 +599,7 @@ class MedicationImportViewModelTest {
             key = newItem.key,
             name = "   ",
             doseText = "1",
-            unit = "comprimidos",
+            unit = DoseUnit.Standard.TABLET,
             scheduleRules = listOf(ScheduleRule.EveryNDays(1)),
             times = listOf(LocalTime.of(9, 0)),
             isChronic = false
@@ -626,7 +627,7 @@ class MedicationImportViewModelTest {
             key = newItem.key,
             name = "ENALAPRIL 5MG",
             doseText = "1",
-            unit = "comprimidos",
+            unit = DoseUnit.Standard.TABLET,
             scheduleRules = listOf(ScheduleRule.EveryNDays(1)),
             times = listOf(LocalTime.of(9, 0)),
             isChronic = true

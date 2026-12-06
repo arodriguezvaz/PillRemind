@@ -3,6 +3,7 @@ package com.andres.pillremind.ui.screens.medication
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.data.local.session.SessionManager
 import com.andres.pillremind.data.utils.ImageStore
 import com.andres.pillremind.domain.model.Intake
@@ -61,7 +62,7 @@ class MedicationViewModelTest {
         profileId = 1,
         name = "Enalapril",
         dose = 10.0,
-        unit = "mg",
+        unit = DoseUnit.Standard.MG,
         startDate = LocalDate.of(2026, 3, 12),
         deletedAt = archivedAt,
     )
@@ -113,6 +114,7 @@ class MedicationViewModelTest {
             id = 7,
             medicationId = medication.id,
             scheduledAt = LocalDateTime.now().plusHours(2),
+            unitSnapshot = DoseUnit.Standard.MG,
         )
         coEvery {
             intakeRepository.getFutureIntakesByMedicationId(medication.id, any())
@@ -139,6 +141,7 @@ class MedicationViewModelTest {
             id = 7,
             medicationId = medication.id,
             scheduledAt = LocalDateTime.now().plusHours(2),
+            unitSnapshot = DoseUnit.Standard.MG,
         )
         coEvery {
             intakeRepository.getFutureIntakesByMedicationId(medication.id, any())
@@ -163,6 +166,7 @@ class MedicationViewModelTest {
             id = 7,
             medicationId = medication.id,
             scheduledAt = LocalDateTime.now().plusHours(2),
+            unitSnapshot = DoseUnit.Standard.MG,
         )
         coEvery { medicationRepository.getMedicationByIdOnce(medication.id) } returns medication
         coEvery {
@@ -237,7 +241,7 @@ class MedicationViewModelTest {
         viewModel.addMedication(
             nombre = "Ibuprofeno",
             dose = 600.0,
-            unit = "mg",
+            unit = DoseUnit.Standard.MG,
             startDate = LocalDate.of(2026, 3, 12),
             scheduleRules = emptyList(),
             times = emptyList(),
@@ -250,7 +254,7 @@ class MedicationViewModelTest {
         viewModel.addMedication(
             nombre = "Ibuprofeno",
             dose = 600.0,
-            unit = "mg",
+            unit = DoseUnit.Standard.MG,
             startDate = LocalDate.of(2026, 3, 12),
             scheduleRules = emptyList(),
             times = emptyList(),
@@ -275,7 +279,7 @@ class MedicationViewModelTest {
         viewModel.addMedication(
             nombre = "Ibuprofeno",
             dose = 600.0,
-            unit = "mg",
+            unit = DoseUnit.Standard.MG,
             startDate = LocalDate.of(2026, 3, 12),
             scheduleRules = emptyList(),
             times = emptyList(),
@@ -310,7 +314,7 @@ class MedicationViewModelTest {
         vm.addMedication(
             nombre = "Ibuprofeno",
             dose = 600.0,
-            unit = "mg",
+            unit = DoseUnit.Standard.MG,
             startDate = LocalDate.of(2026, 3, 12),
             scheduleRules = emptyList(),
             times = emptyList(),

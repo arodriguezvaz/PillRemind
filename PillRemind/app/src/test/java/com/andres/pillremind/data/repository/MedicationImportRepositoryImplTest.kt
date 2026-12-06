@@ -1,6 +1,7 @@
 package com.andres.pillremind.data.repository
 
 import com.andres.pillremind.data.pdf.PdfImportException
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.data.pdf.PdfTextExtractor
 import com.andres.pillremind.domain.model.MedicationImportError
 import com.andres.pillremind.domain.model.MedicationImportResult
@@ -68,7 +69,7 @@ class MedicationImportRepositoryImplTest {
         val medication = (result as MedicationImportResult.Success).medications.single()
         assertEquals("ENALAPRIL 5MG", medication.name)
         assertEquals("1", medication.doseText)
-        assertEquals("comprimidos", medication.unit)
+        assertEquals(DoseUnit.Standard.TABLET, medication.unit)
     }
 
     @Test

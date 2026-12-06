@@ -17,7 +17,9 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.ui.components.AppDetailRow
+import com.andres.pillremind.ui.components.labelFor
 import com.andres.pillremind.ui.components.AppFormActions
 import com.andres.pillremind.ui.components.AppNavigationRow
 import com.andres.pillremind.ui.components.AppNoticeBlock
@@ -43,7 +45,7 @@ internal fun MedicationArchivedContent(
     name: String,
     photoUri: Uri?,
     dose: String,
-    unit: String,
+    unit: DoseUnit?,
     startDate: LocalDate?,
     endDate: LocalDate?,
     archivedAt: LocalDateTime?,
@@ -58,7 +60,7 @@ internal fun MedicationArchivedContent(
     val datePattern = stringResource(R.string.common_date_pattern)
     val dateFormatter = remember(datePattern) { DateTimeFormatter.ofPattern(datePattern) }
     val archivedDate = archivedAt?.format(dateFormatter)
-    val doseValue = listOf(dose, unit)
+    val doseValue = listOf(dose, unit?.labelFor(parseDoseInput(dose) ?: 0.0).orEmpty())
         .filter { it.isNotBlank() }
         .joinToString(" ")
 
@@ -143,7 +145,7 @@ internal fun MedicationViewContent(
     name: String,
     photoUri: Uri?,
     dose: String,
-    unit: String,
+    unit: DoseUnit?,
     startDate: LocalDate?,
     endDate: LocalDate?,
     periodicitySummary: String,
@@ -157,7 +159,7 @@ internal fun MedicationViewContent(
 ) {
     val datePattern = stringResource(R.string.common_date_pattern)
     val dateFormatter = remember(datePattern) { DateTimeFormatter.ofPattern(datePattern) }
-    val doseValue = listOf(dose, unit)
+    val doseValue = listOf(dose, unit?.labelFor(parseDoseInput(dose) ?: 0.0).orEmpty())
         .filter { it.isNotBlank() }
         .joinToString(" ")
     val hasInvalidData = parseDoseInput(dose) == null ||
@@ -271,7 +273,7 @@ private fun MedicationViewContentPreview() {
             name = "Enalapril",
             photoUri = null,
             dose = "10",
-            unit = "mg",
+            unit = DoseUnit.Standard.MG,
             startDate = LocalDate.of(2026, 3, 12),
             endDate = null,
             periodicitySummary = "Todos los días",
@@ -293,7 +295,7 @@ private fun MedicationArchivedContentPreview() {
             name = "Enalapril",
             photoUri = null,
             dose = "10",
-            unit = "mg",
+            unit = DoseUnit.Standard.MG,
             startDate = LocalDate.of(2026, 3, 12),
             endDate = null,
             archivedAt = LocalDateTime.of(2026, 11, 2, 18, 30),

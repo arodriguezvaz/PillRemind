@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.andres.pillremind.R
 import com.andres.pillremind.data.local.session.SessionManager
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.ImportedMedication
 import com.andres.pillremind.domain.model.Medication
 import com.andres.pillremind.domain.model.MedicationImportError
@@ -50,7 +51,7 @@ data class MedicationImportItemUi(
     val key: String,
     val name: String,
     val doseText: String,
-    val unit: String,
+    val unit: DoseUnit,
     val scheduleRules: List<ScheduleRule>,
     val times: List<LocalTime>,
     val isChronic: Boolean,
@@ -198,7 +199,7 @@ class MedicationImportViewModel @Inject constructor(
         key: String,
         name: String,
         doseText: String,
-        unit: String,
+        unit: DoseUnit,
         scheduleRules: List<ScheduleRule>,
         times: List<LocalTime>,
         isChronic: Boolean
