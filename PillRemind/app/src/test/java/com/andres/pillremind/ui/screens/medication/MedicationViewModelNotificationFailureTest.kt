@@ -3,6 +3,7 @@ package com.andres.pillremind.ui.screens.medication
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.data.local.session.SessionManager
 import com.andres.pillremind.data.utils.ImageStore
 import com.andres.pillremind.domain.model.Medication
@@ -60,7 +61,7 @@ class MedicationViewModelNotificationFailureTest {
         profileId = 1,
         name = "Enalapril",
         dose = 10.0,
-        unit = "mg",
+        unit = DoseUnit.Standard.MG,
         startDate = LocalDate.of(2026, 3, 12)
     )
 
@@ -198,7 +199,7 @@ class MedicationViewModelNotificationFailureTest {
             nombre = "Enalapril",
             photoUri = newUri,
             dose = 10.0,
-            unit = "mg",
+            unit = DoseUnit.Standard.MG,
             startDate = medication.startDate,
             scheduleRules = emptyList(),
             times = emptyList(),

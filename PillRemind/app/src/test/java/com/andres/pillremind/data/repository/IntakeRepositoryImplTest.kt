@@ -2,6 +2,7 @@ package com.andres.pillremind.data.repository
 
 import androidx.room.withTransaction
 import com.andres.pillremind.data.local.dao.IntakeDao
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.data.local.dao.MedicationDao
 import com.andres.pillremind.data.local.dao.ScheduleDao
 import com.andres.pillremind.data.local.database.AppDatabase
@@ -123,7 +124,7 @@ class IntakeRepositoryImplTest {
         assertEquals(20, result.single().medicationId)
         assertEquals("Ibuprofeno", result.single().medicationNameSnapshot)
         assertEquals(600.0, result.single().doseSnapshot, 0.0)
-        assertEquals("mg", result.single().unitSnapshot)
+        assertEquals(DoseUnit.Standard.MG, result.single().unitSnapshot)
     }
 
     @Test
@@ -209,7 +210,7 @@ class IntakeRepositoryImplTest {
 
         assertEquals("Ibuprofeno", result.single().medicationNameSnapshot)
         assertEquals(600.0, result.single().doseSnapshot, 0.0)
-        assertEquals("mg", result.single().unitSnapshot)
+        assertEquals(DoseUnit.Standard.MG, result.single().unitSnapshot)
     }
 
     @Test

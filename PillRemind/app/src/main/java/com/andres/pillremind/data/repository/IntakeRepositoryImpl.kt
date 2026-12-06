@@ -8,6 +8,7 @@ import com.andres.pillremind.data.local.database.AppDatabase
 import com.andres.pillremind.data.local.session.SessionManager
 import com.andres.pillremind.data.mapper.toDomain
 import com.andres.pillremind.data.mapper.toEntity
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.Intake
 import com.andres.pillremind.domain.model.IntakeWithMedication
 import com.andres.pillremind.domain.model.StatisticsIntake
@@ -69,7 +70,7 @@ class IntakeRepositoryImpl @Inject constructor(
                         scheduledAt = LocalDateTime.of(dia, horario.time),
                         medicationNameSnapshot = med.name,
                         doseSnapshot = med.dose,
-                        unitSnapshot = med.unit
+                        unitSnapshot = DoseUnit.fromCode(med.unit)
                     )
                 }
                 dia = dia.plusDays(1)

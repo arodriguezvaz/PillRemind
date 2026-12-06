@@ -1,6 +1,7 @@
 package com.andres.pillremind.ui.screens.medications
 
 import com.andres.pillremind.data.local.session.SessionManager
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.Medication
 import com.andres.pillremind.domain.repository.MedicationRepository
 import io.mockk.every
@@ -112,7 +113,7 @@ class MedicationsViewModelTest {
         profileId = 1,
         name = name,
         dose = 600.0,
-        unit = "mg",
+        unit = DoseUnit.Standard.MG,
         startDate = LocalDate.of(2026, 11, 1)
     )
 }

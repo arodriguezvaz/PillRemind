@@ -2,6 +2,7 @@ package com.andres.pillremind.ui.screens.history
 
 import androidx.lifecycle.SavedStateHandle
 import com.andres.pillremind.data.local.session.SessionManager
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.Medication
 import com.andres.pillremind.domain.model.StatisticsIntake
 import com.andres.pillremind.domain.model.StatisticsStatus
@@ -313,7 +314,7 @@ class HistoryViewModelTest {
         profileId = 1,
         name = name,
         dose = 600.0,
-        unit = "mg",
+        unit = DoseUnit.Standard.MG,
         startDate = today.minusDays(30),
         deletedAt = if (archived) now else null,
     )
@@ -330,7 +331,7 @@ class HistoryViewModelTest {
         takenAt = takenAt,
         medicationName = if (medicationId == 2) "Omeprazol" else "Ibuprofeno",
         dose = if (medicationId == 2) 20.0 else 600.0,
-        unit = "mg",
+        unit = DoseUnit.Standard.MG,
         imageUrl = null,
         isArchived = medicationId == 2,
     )

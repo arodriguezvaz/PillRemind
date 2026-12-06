@@ -1,5 +1,6 @@
 package com.andres.pillremind.notifications
 
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.Intake
 import com.andres.pillremind.domain.repository.IntakeRepository
 import io.mockk.Runs
@@ -38,17 +39,20 @@ class ReminderSchedulerTest {
         val future = Intake(
             id = 1,
             scheduleId = 10,
-            scheduledAt = now.plusHours(1)
+            scheduledAt = now.plusHours(1),
+            unitSnapshot = DoseUnit.Standard.MG
         )
         val past = Intake(
             id = 2,
             scheduleId = 10,
-            scheduledAt = now.minusHours(1)
+            scheduledAt = now.minusHours(1),
+            unitSnapshot = DoseUnit.Standard.MG
         )
         val invalid = Intake(
             id = -1,
             scheduleId = 10,
-            scheduledAt = now.plusHours(2)
+            scheduledAt = now.plusHours(2),
+            unitSnapshot = DoseUnit.Standard.MG
         )
 
         scheduler.scheduleFuture(listOf(future, past, invalid), now)
@@ -63,7 +67,8 @@ class ReminderSchedulerTest {
         val future = Intake(
             id = 1,
             scheduleId = 10,
-            scheduledAt = now.plusHours(1)
+            scheduledAt = now.plusHours(1),
+            unitSnapshot = DoseUnit.Standard.MG
         )
         coEvery { intakeRepository.createIntakes(today, today) } returns listOf(future)
 
@@ -89,7 +94,8 @@ class ReminderSchedulerTest {
         val future = Intake(
             id = 1,
             scheduleId = 10,
-            scheduledAt = now.plusHours(1)
+            scheduledAt = now.plusHours(1),
+            unitSnapshot = DoseUnit.Standard.MG
         )
         coEvery { intakeRepository.getLastGeneratedDate() } returns today
         coEvery { intakeRepository.createIntakes(today, end) } returns listOf(future)
@@ -156,8 +162,8 @@ class ReminderSchedulerTest {
     @Test
     fun `cancelFutureForMedication cancela las alarmas de las tomas futuras`() = runTest {
         val intakes = listOf(
-            Intake(id = 1, scheduleId = 10, scheduledAt = now.plusHours(1)),
-            Intake(id = 2, scheduleId = 10, scheduledAt = now.plusHours(2))
+            Intake(id = 1, scheduleId = 10, scheduledAt = now.plusHours(1), unitSnapshot = DoseUnit.Standard.MG),
+            Intake(id = 2, scheduleId = 10, scheduledAt = now.plusHours(2), unitSnapshot = DoseUnit.Standard.MG)
         )
         coEvery {
             intakeRepository.getFutureIntakesByMedicationId(10, now)
@@ -174,8 +180,8 @@ class ReminderSchedulerTest {
         coEvery {
             intakeRepository.getFutureIntakesByProfileId(3, now)
         } returns listOf(
-            Intake(id = 1, scheduleId = 10, scheduledAt = now.plusHours(1)),
-            Intake(id = 2, scheduleId = 11, scheduledAt = now.plusDays(1))
+            Intake(id = 1, scheduleId = 10, scheduledAt = now.plusHours(1), unitSnapshot = DoseUnit.Standard.MG),
+            Intake(id = 2, scheduleId = 11, scheduledAt = now.plusDays(1), unitSnapshot = DoseUnit.Standard.MG)
         )
 
         scheduler.cancelFutureForProfile(3, now)

@@ -1,5 +1,6 @@
 package com.andres.pillremind.domain.parsing
 
+import com.andres.pillremind.domain.model.DoseUnit
 import java.util.Locale
 
 /**
@@ -44,15 +45,16 @@ object DoseUnitNormalizer {
     }
 
     /**
-     * Convierte una unidad reconocida en su forma canónica de la app.
+     * Convierte una unidad de concentración reconocida en su [DoseUnit]
+     * canónico. Devuelve `null` si la unidad no es de concentración.
      */
-    fun normalizeUnit(raw: String): String? = when (raw.lowercase(Locale.ROOT)) {
-        "mg", "miligramos", "miligramo" -> "mg"
-        "g", "gramos", "gramo" -> "g"
-        "mcg", "µg", "μg", "ug", "microgramos", "microgramo" -> "mcg"
-        "ml", "mililitros", "mililitro" -> "ml"
-        "ui" -> "UI"
-        "%" -> "%"
+    fun normalizeUnit(raw: String): DoseUnit? = when (raw.lowercase(Locale.ROOT)) {
+        "mg", "miligramos", "miligramo" -> DoseUnit.Standard.MG
+        "g", "gramos", "gramo" -> DoseUnit.Standard.G
+        "mcg", "µg", "μg", "ug", "microgramos", "microgramo" -> DoseUnit.Standard.MCG
+        "ml", "mililitros", "mililitro" -> DoseUnit.Standard.ML
+        "ui" -> DoseUnit.Standard.IU
+        "%" -> DoseUnit.Standard.PERCENT
         else -> null
     }
 }

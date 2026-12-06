@@ -9,7 +9,7 @@ import java.time.LocalDateTime
  * @property profileId Identificador del perfil al que pertenece el medicamento
  * @property name Nombre del medicamento
  * @property dose Dosis del medicamento
- * @property unit Unidad de medida de la dosis
+ * @property unit Unidad de medida de la dosis (estable e independiente del idioma)
  * @property isChronic Si el medicamento es crónico
  * @property startDate Fecha de inicio del medicamento
  * @property endDate Fecha de fin del medicamento
@@ -24,7 +24,7 @@ data class Medication(
     val profileId: Int,
     val name: String,
     val dose: Double,
-    val unit: String,
+    val unit: DoseUnit,
     val isChronic: Boolean = false,
     val startDate: LocalDate,
     val endDate: LocalDate? = null,

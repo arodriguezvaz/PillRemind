@@ -111,7 +111,7 @@ class IntakeWithMedicationTest {
             takenAt = takenAt,
             medicationName = "Ibuprofeno",
             dose = 600.0,
-            unit = "mg",
+            unit = DoseUnit.Standard.MG,
             imageUrl = null,
             profileName = "Andrés"
         )

@@ -122,7 +122,7 @@ fun IntakeCard(
                         maxLines = 1
                     )
                     Text(
-                        text = "${intake.dose} ${intake.unit} · ${
+                        text = "${intake.dose} ${intake.unit.labelText()} · ${
                             intake.scheduledAt.format(timeFormatter)
                         }",
                         style = MaterialTheme.typography.bodySmall,

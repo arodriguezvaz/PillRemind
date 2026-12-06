@@ -1,6 +1,7 @@
 package com.andres.pillremind.data.mapper
 
 import com.andres.pillremind.data.local.entity.IntakeEntity
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.Intake
 
 /**
@@ -16,7 +17,7 @@ fun IntakeEntity.toDomain(): Intake = Intake(
     takenAt = takenAt,
     medicationNameSnapshot = medicationNameSnapshot,
     doseSnapshot = doseSnapshot,
-    unitSnapshot = unitSnapshot,
+    unitSnapshot = DoseUnit.fromCode(unitSnapshot),
     createdAt = createdAt,
     updatedAt = updatedAt
 )
@@ -34,7 +35,7 @@ fun Intake.toEntity(): IntakeEntity = IntakeEntity(
     takenAt = takenAt,
     medicationNameSnapshot = medicationNameSnapshot,
     doseSnapshot = doseSnapshot,
-    unitSnapshot = unitSnapshot,
+    unitSnapshot = unitSnapshot.code,
     createdAt = createdAt,
     updatedAt = updatedAt
 )

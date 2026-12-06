@@ -26,6 +26,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.Medication
 import java.time.LocalDate
 
@@ -126,7 +127,7 @@ private fun MedicationPreview() {
         name = "Dalsy",
         profileId = 1,
         dose = 1.0,
-        unit = "mg",
+        unit = DoseUnit.Standard.MG,
         startDate = LocalDate.of(2023, 5, 12)
     )
 

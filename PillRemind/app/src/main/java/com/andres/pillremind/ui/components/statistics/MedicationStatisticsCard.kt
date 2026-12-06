@@ -25,8 +25,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.andres.pillremind.R
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.MedicationStatistics
 import com.andres.pillremind.ui.components.DefaultPill
+import com.andres.pillremind.ui.components.labelText
 import com.andres.pillremind.ui.theme.AppElevation
 import com.andres.pillremind.ui.theme.AppImageShape
 import com.andres.pillremind.ui.theme.AppSpacing
@@ -87,7 +89,7 @@ fun MedicationStatisticsCard(
                     maxLines = 1
                 )
                 Text(
-                    text = "${statistics.dose} ${statistics.unit}",
+                    text = "${statistics.dose} ${statistics.unit.labelText()}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -150,7 +152,7 @@ private fun MedicationStatisticsCardPreview() {
                 medicationId = 1,
                 medicationName = "Ibuprofeno",
                 dose = 600.0,
-                unit = "mg",
+                unit = DoseUnit.Standard.MG,
                 imageUrl = null,
                 isArchived = false,
                 taken = 24,
@@ -170,7 +172,7 @@ private fun MedicationStatisticsCardArchivedPreview() {
                 medicationId = 2,
                 medicationName = "Omeprazol",
                 dose = 20.0,
-                unit = "mg",
+                unit = DoseUnit.Standard.MG,
                 imageUrl = null,
                 isArchived = true,
                 taken = 30,

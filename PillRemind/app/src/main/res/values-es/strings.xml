@@ -503,74 +503,59 @@
     <string name="medication_import_error_no_profile">No hay un perfil activo.</string>
     <string name="medication_import_error_generic">No se pudo completar la importación.</string>
 
-    <string-array name="medication_units">
-        <item>mg</item>
-        <item>g</item>
-        <item>mcg</item>
-        <item>kg</item>
-        <item>ml</item>
-        <item>l</item>
-        <item>comprimidos</item>
-        <item>cápsulas</item>
-        <item>pastillas</item>
-        <item>tabletas</item>
-        <item>gotas</item>
-        <item>sobres</item>
-        <item>ampollas</item>
-        <item>viales</item>
-        <item>inyecciones</item>
-        <item>dosis</item>
-        <item>pulsaciones</item>
-        <item>aplicaciones</item>
-        <item>puffs</item>
-        <item>sprays</item>
-        <item>UI</item>
-        <item>%</item>
-        <item>mEq</item>
-        <item>mmol</item>
-        <item>parches</item>
-        <item>supositorios</item>
-        <item>óvulos</item>
-        <item>cucharadas</item>
-        <item>cucharaditas</item>
-    </string-array>
-
     <!--
-        Mismo orden y tamaño que medication_units. Se usa para escribir una
-        unidad contable en singular cuando la dosis es 1 (por ejemplo,
-        «1 comprimido»). Mantén ambas listas sincronizadas.
+        Unidades de dosis. Un string por cada código de DoseUnit.Standard
+        (unit_<code>), más unit_<code>_singular en las contables, que se usa
+        cuando la dosis es 1 (por ejemplo, «1 comprimido»). El dominio, Room
+        y el backup solo guardan el código estable; estas etiquetas son el
+        único texto localizado.
     -->
-    <string-array name="medication_units_singular">
-        <item>mg</item>
-        <item>g</item>
-        <item>mcg</item>
-        <item>kg</item>
-        <item>ml</item>
-        <item>l</item>
-        <item>comprimido</item>
-        <item>cápsula</item>
-        <item>pastilla</item>
-        <item>tableta</item>
-        <item>gota</item>
-        <item>sobre</item>
-        <item>ampolla</item>
-        <item>vial</item>
-        <item>inyección</item>
-        <item>dosis</item>
-        <item>pulsación</item>
-        <item>aplicación</item>
-        <item>puff</item>
-        <item>spray</item>
-        <item>UI</item>
-        <item>%</item>
-        <item>mEq</item>
-        <item>mmol</item>
-        <item>parche</item>
-        <item>supositorio</item>
-        <item>óvulo</item>
-        <item>cucharada</item>
-        <item>cucharadita</item>
-    </string-array>
+
+    <string name="unit_mg">mg</string>
+    <string name="unit_g">g</string>
+    <string name="unit_mcg">mcg</string>
+    <string name="unit_kg">kg</string>
+    <string name="unit_ml">ml</string>
+    <string name="unit_l">l</string>
+    <string name="unit_tablet">comprimidos</string>
+    <string name="unit_tablet_singular">comprimido</string>
+    <string name="unit_capsule">cápsulas</string>
+    <string name="unit_capsule_singular">cápsula</string>
+    <string name="unit_pill">pastillas</string>
+    <string name="unit_pill_singular">pastilla</string>
+    <string name="unit_drop">gotas</string>
+    <string name="unit_drop_singular">gota</string>
+    <string name="unit_sachet">sobres</string>
+    <string name="unit_sachet_singular">sobre</string>
+    <string name="unit_ampoule">ampollas</string>
+    <string name="unit_ampoule_singular">ampolla</string>
+    <string name="unit_vial">viales</string>
+    <string name="unit_vial_singular">vial</string>
+    <string name="unit_injection">inyecciones</string>
+    <string name="unit_injection_singular">inyección</string>
+    <string name="unit_dose">dosis</string>
+    <string name="unit_pulse">pulsaciones</string>
+    <string name="unit_pulse_singular">pulsación</string>
+    <string name="unit_application">aplicaciones</string>
+    <string name="unit_application_singular">aplicación</string>
+    <string name="unit_puff">puffs</string>
+    <string name="unit_puff_singular">puff</string>
+    <string name="unit_spray">sprays</string>
+    <string name="unit_spray_singular">spray</string>
+    <string name="unit_iu">UI</string>
+    <string name="unit_percent" formatted="false">%</string>
+    <string name="unit_meq">mEq</string>
+    <string name="unit_mmol">mmol</string>
+    <string name="unit_patch">parches</string>
+    <string name="unit_patch_singular">parche</string>
+    <string name="unit_suppository">supositorios</string>
+    <string name="unit_suppository_singular">supositorio</string>
+    <string name="unit_pessary">óvulos</string>
+    <string name="unit_pessary_singular">óvulo</string>
+    <string name="unit_tablespoon">cucharadas</string>
+    <string name="unit_tablespoon_singular">cucharada</string>
+    <string name="unit_teaspoon">cucharaditas</string>
+    <string name="unit_teaspoon_singular">cucharadita</string>
 
     <!-- Pautas -->
     <string name="schedule_periodicity">Periodicidad</string>

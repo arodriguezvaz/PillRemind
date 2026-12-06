@@ -11,7 +11,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.andres.pillremind.R
 import com.andres.pillremind.data.pdf.AdherencePdfLabels
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.StatisticsPeriod
+import com.andres.pillremind.ui.components.labelRes
 import com.andres.pillremind.ui.components.statistics.StatisticsPeriodSelector
 import com.andres.pillremind.ui.theme.AppSpacing
 import com.andres.pillremind.ui.theme.PillRemindTheme
@@ -85,7 +87,8 @@ fun adherencePdfLabels(): AdherencePdfLabels = AdherencePdfLabels(
     pageFormat = stringResource(R.string.statistics_pdf_page_format),
     unknownProfile = stringResource(R.string.statistics_pdf_unknown_profile),
     percentPattern = stringResource(R.string.statistics_percent_value),
-    datePattern = stringResource(R.string.common_date_pattern)
+    datePattern = stringResource(R.string.common_date_pattern),
+    unitLabels = DoseUnit.standard.associate { it.code to stringResource(it.labelRes()) }
 )
 
 @Preview(showBackground = true, name = "Diálogo del informe de adherencia")

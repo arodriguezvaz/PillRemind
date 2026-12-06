@@ -1,5 +1,6 @@
 package com.andres.pillremind.domain.parsing
 
+import com.andres.pillremind.domain.model.DoseUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -51,11 +52,11 @@ class BoxTextParserTest {
 
         assertEquals("Nasonex", fields.name)
         assertEquals("50", fields.strengthDoseText)
-        assertEquals("mcg", fields.strengthUnit)
+        assertEquals(DoseUnit.Standard.MCG, fields.strengthUnit)
         assertEquals("50 microgramos", fields.strengthText)
         assertEquals("pulverización", fields.form)
         assertEquals("1", fields.intakeDoseText)
-        assertEquals("puffs", fields.intakeUnit)
+        assertEquals(DoseUnit.Standard.PUFF, fields.intakeUnit)
     }
 
     @Test
@@ -64,7 +65,7 @@ class BoxTextParserTest {
 
         assertEquals("Tritab", fields.name)
         assertEquals("200", fields.strengthDoseText)
-        assertEquals("mg", fields.strengthUnit)
+        assertEquals(DoseUnit.Standard.MG, fields.strengthUnit)
         assertEquals("200 mg/5 ml", fields.strengthText)
         assertEquals("polvo", fields.form)
         assertNull(fields.intakeDoseText)
@@ -76,10 +77,10 @@ class BoxTextParserTest {
 
         assertEquals("IBUPROFENO", fields.name)
         assertEquals("600", fields.strengthDoseText)
-        assertEquals("mg", fields.strengthUnit)
+        assertEquals(DoseUnit.Standard.MG, fields.strengthUnit)
         assertEquals("comprimidos", fields.form)
         assertEquals("1", fields.intakeDoseText)
-        assertEquals("comprimidos", fields.intakeUnit)
+        assertEquals(DoseUnit.Standard.TABLET, fields.intakeUnit)
     }
 
     @Test
@@ -92,9 +93,9 @@ class BoxTextParserTest {
         )
 
         assertEquals("1", fields.intakeDoseText)
-        assertEquals("comprimidos", fields.intakeUnit)
+        assertEquals(DoseUnit.Standard.TABLET, fields.intakeUnit)
         assertEquals("500", fields.strengthDoseText)
-        assertEquals("mg", fields.strengthUnit)
+        assertEquals(DoseUnit.Standard.MG, fields.strengthUnit)
     }
 
     @Test
@@ -130,7 +131,7 @@ class BoxTextParserTest {
 
         assertEquals("PARACETAMOL", fields.name)
         assertEquals("1", fields.strengthDoseText)
-        assertEquals("g", fields.strengthUnit)
+        assertEquals(DoseUnit.Standard.G, fields.strengthUnit)
         assertEquals("comprimidos", fields.form)
     }
 
@@ -339,7 +340,7 @@ class BoxTextParserTest {
         )
 
         assertEquals("10", fields.strengthDoseText)
-        assertEquals("%", fields.strengthUnit)
+        assertEquals(DoseUnit.Standard.PERCENT, fields.strengthUnit)
         assertEquals("10%", fields.strengthText)
     }
 
@@ -353,9 +354,9 @@ class BoxTextParserTest {
         val draft = MedicationDraftMapper.fromOcr(fields, cn = null)
 
         assertEquals("10", fields.strengthDoseText)
-        assertEquals("%", fields.strengthUnit)
+        assertEquals(DoseUnit.Standard.PERCENT, fields.strengthUnit)
         assertEquals("", draft.doseText)
-        assertEquals("", draft.unit)
+        assertNull(draft.unit)
     }
 
     /**
@@ -371,7 +372,7 @@ class BoxTextParserTest {
         assertNull(fields.strengthDoseText)
         assertNull(fields.intakeDoseText)
         assertEquals("", draft.doseText)
-        assertEquals("", draft.unit)
+        assertNull(draft.unit)
     }
 
     /**
@@ -384,10 +385,10 @@ class BoxTextParserTest {
         val draft = MedicationDraftMapper.fromOcr(fields, cn = null)
 
         assertEquals("6", fields.strengthDoseText)
-        assertEquals("mg", fields.strengthUnit)
+        assertEquals(DoseUnit.Standard.MG, fields.strengthUnit)
         assertEquals("6 mg/ml", fields.strengthText)
         assertEquals("", draft.doseText)
-        assertEquals("", draft.unit)
+        assertNull(draft.unit)
     }
 
     /**
@@ -407,7 +408,7 @@ class BoxTextParserTest {
         assertNull(fields.strengthDoseText)
         assertNull(fields.strengthUnit)
         assertEquals("5", fields.intakeDoseText)
-        assertEquals("gotas", fields.intakeUnit)
+        assertEquals(DoseUnit.Standard.DROP, fields.intakeUnit)
     }
 
     /**
@@ -426,7 +427,7 @@ class BoxTextParserTest {
         )
 
         assertEquals("1", fields.intakeDoseText)
-        assertEquals("comprimidos", fields.intakeUnit)
+        assertEquals(DoseUnit.Standard.TABLET, fields.intakeUnit)
     }
 
     @Test
@@ -471,7 +472,7 @@ class BoxTextParserTest {
         )
 
         assertEquals("1", fields.intakeDoseText)
-        assertEquals("puffs", fields.intakeUnit)
+        assertEquals(DoseUnit.Standard.PUFF, fields.intakeUnit)
     }
 
     @Test
@@ -481,22 +482,22 @@ class BoxTextParserTest {
         )
 
         assertEquals("2", fields.intakeDoseText)
-        assertEquals("comprimidos", fields.intakeUnit)
+        assertEquals(DoseUnit.Standard.TABLET, fields.intakeUnit)
     }
 
     @Test
     fun `parsea miles en formato espanol y gramos completos`() {
         val vitamin = BoxTextParser.parse("DELTIUS\n25000 UI\nsolución oral")
         assertEquals("25000", vitamin.strengthDoseText)
-        assertEquals("UI", vitamin.strengthUnit)
+        assertEquals(DoseUnit.Standard.IU, vitamin.strengthUnit)
 
         val vitaminDotted = BoxTextParser.parse("DELTIUS\n10.000 UI\nsolución oral")
         assertEquals("10000", vitaminDotted.strengthDoseText)
-        assertEquals("UI", vitaminDotted.strengthUnit)
+        assertEquals(DoseUnit.Standard.IU, vitaminDotted.strengthUnit)
 
         val gram = BoxTextParser.parse("PARACETAMOL\n1 gramo\ncomprimidos")
         assertEquals("1", gram.strengthDoseText)
-        assertEquals("g", gram.strengthUnit)
+        assertEquals(DoseUnit.Standard.G, gram.strengthUnit)
     }
 
     @Test
@@ -514,7 +515,7 @@ class BoxTextParserTest {
         val sachets = BoxTextParser.parse("Frenadol\n10 sobres")
         assertEquals("sobres", sachets.form)
         assertEquals("1", sachets.intakeDoseText)
-        assertEquals("sobres", sachets.intakeUnit)
+        assertEquals(DoseUnit.Standard.SACHET, sachets.intakeUnit)
     }
 
     @Test

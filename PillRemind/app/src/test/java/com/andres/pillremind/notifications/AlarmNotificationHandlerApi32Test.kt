@@ -4,6 +4,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.Intake
 import com.andres.pillremind.domain.model.Medication
 import com.andres.pillremind.domain.model.Profile
@@ -68,14 +69,15 @@ class AlarmNotificationHandlerApi32Test {
         coEvery { intakeRepository.getIntakeById(INTAKE_ID) } returns Intake(
             id = INTAKE_ID,
             medicationId = MEDICATION_ID,
-            scheduledAt = LocalDateTime.of(2026, 10, 29, 9, 0)
+            scheduledAt = LocalDateTime.of(2026, 10, 29, 9, 0),
+            unitSnapshot = DoseUnit.Standard.MG
         )
         coEvery { medicationRepository.getMedicationByIdOnce(MEDICATION_ID) } returns Medication(
             id = MEDICATION_ID,
             profileId = PROFILE_ID,
             name = "Ibuprofeno",
             dose = 600.0,
-            unit = "mg",
+            unit = DoseUnit.Standard.MG,
             startDate = LocalDate.of(2026, 10, 1)
         )
         coEvery { profileRepository.getProfileByIdOnce(PROFILE_ID) } returns Profile(

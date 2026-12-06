@@ -16,7 +16,7 @@ import java.time.LocalDateTime
  * @property takenAt Fecha y hora en la que se registró la toma. Es null si aún no se ha tomado.
  * @property medicationName Nombre del medicamento en el momento de crear la toma.
  * @property dose Cantidad que debe administrarse en cada toma.
- * @property unit Unidad de medida de la dosis (mg, ml, comprimidos, etc.).
+ * @property unit Unidad de medida de la dosis (estable e independiente del idioma).
  * @property imageUrl URL de la imagen del medicamento. Puede ser null.
  * @property profileName Nombre del perfil al que pertenece la toma.
  */
@@ -28,7 +28,7 @@ data class IntakeWithMedication(
     val takenAt: LocalDateTime?,
     val medicationName: String,
     val dose: Double,
-    val unit: String,
+    val unit: DoseUnit,
     val imageUrl: String?,
     val profileName: String
 )

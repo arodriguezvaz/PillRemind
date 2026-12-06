@@ -70,7 +70,7 @@ data class StatisticsIntake(
     val takenAt: LocalDateTime?,
     val medicationName: String,
     val dose: Double,
-    val unit: String,
+    val unit: DoseUnit,
     val imageUrl: String?,
     val isArchived: Boolean
 )
@@ -136,7 +136,7 @@ data class MedicationStatistics(
     val medicationId: Int,
     val medicationName: String,
     val dose: Double,
-    val unit: String,
+    val unit: DoseUnit,
     val imageUrl: String?,
     val isArchived: Boolean,
     val taken: Int,

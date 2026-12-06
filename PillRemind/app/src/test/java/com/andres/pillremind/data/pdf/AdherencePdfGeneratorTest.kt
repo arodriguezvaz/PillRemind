@@ -1,5 +1,6 @@
 package com.andres.pillremind.data.pdf
 
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.StatisticsIntake
 import com.andres.pillremind.domain.model.StatisticsPeriod
 import com.andres.pillremind.domain.model.toStatisticsReport
@@ -83,6 +84,23 @@ class AdherencePdfGeneratorTest {
             "Datos registrados por el usuario en PillRemind. Una toma sin registrar no implica que no se haya tomado."
         )
         assertContains(text, "Página 1 de 1")
+    }
+
+    @Test
+    fun `localiza la unidad con el mapa de etiquetas del idioma activo`() {
+        val intakes = listOf(
+            intake(
+                id = 1,
+                medicationName = "Ibuprofeno",
+                dose = 1.0,
+                scheduledAt = now.minusDays(1).withHour(9).withMinute(0),
+                takenAt = now.minusDays(1).withHour(9).withMinute(5)
+            ).copy(unit = DoseUnit.Standard.TABLET)
+        )
+
+        val text = textOf(generate(report("María Núñez", intakes)))
+
+        assertContains(text, "1 comprimidos")
     }
 
     @Test
@@ -181,7 +199,9 @@ class AdherencePdfGeneratorTest {
                 takenAt = now.minusDays(1).withHour(9).withMinute(5),
                 medicationName = longName,
                 dose = 500.0,
-                unit = "comprimidos recubiertos gastrorresistentes de liberación prolongada",
+                unit = DoseUnit.Other(
+                    "comprimidos recubiertos gastrorresistentes de liberación prolongada"
+                ),
                 imageUrl = null,
                 isArchived = true
             )
@@ -230,7 +250,7 @@ class AdherencePdfGeneratorTest {
         takenAt = takenAt,
         medicationName = medicationName,
         dose = dose,
-        unit = "mg",
+        unit = DoseUnit.Standard.MG,
         imageUrl = null,
         isArchived = false
     )
@@ -256,6 +276,10 @@ class AdherencePdfGeneratorTest {
         pageFormat = "Página %1\$d de %2\$d",
         unknownProfile = "Perfil sin nombre",
         percentPattern = "%1\$d%%",
-        datePattern = "dd/MM/yyyy"
+        datePattern = "dd/MM/yyyy",
+        unitLabels = mapOf(
+            DoseUnit.Standard.MG.code to "mg",
+            DoseUnit.Standard.TABLET.code to "comprimidos"
+        )
     )
 }

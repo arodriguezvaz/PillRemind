@@ -1,5 +1,7 @@
 package com.andres.pillremind.domain.parsing
 
+import com.andres.pillremind.domain.model.DoseUnit
+
 /**
  * Campos que se pueden extraer del OCR de la caja de un medicamento.
  *
@@ -10,12 +12,12 @@ data class BoxFields(
     val nameCandidates: List<String> = emptyList(),
     val nameConfident: Boolean = true,
     val strengthDoseText: String? = null,
-    val strengthUnit: String? = null,
+    val strengthUnit: DoseUnit? = null,
     val strengthText: String? = null,
     val presentationText: String? = null,
     val form: String? = null,
     val intakeDoseText: String? = null,
-    val intakeUnit: String? = null
+    val intakeUnit: DoseUnit? = null
 )
 
 /**
@@ -65,8 +67,10 @@ object BoxTextParser {
     )
 
     private val countableFormUnits = setOf(
-        "comprimidos", "cápsulas", "sobres", "parches", "supositorios",
-        "inyecciones", "viales", "ampollas", "puffs", "pulverizaciones"
+        DoseUnit.Standard.TABLET, DoseUnit.Standard.CAPSULE, DoseUnit.Standard.SACHET,
+        DoseUnit.Standard.PATCH, DoseUnit.Standard.SUPPOSITORY,
+        DoseUnit.Standard.INJECTION, DoseUnit.Standard.VIAL, DoseUnit.Standard.AMPULE,
+        DoseUnit.Standard.PUFF
     )
 
     /**
@@ -135,13 +139,13 @@ object BoxTextParser {
             it.groupValues[1] to mapIntakeUnit(it.groupValues[2])
         }
         val impliedIntake = when {
-            form == "pulverización" -> "1" to "puffs"
-            form == "comprimidos" -> "1" to "comprimidos"
-            form == "cápsulas" -> "1" to "cápsulas"
-            form == "sobres" -> "1" to "sobres"
-            form == "parches" -> "1" to "parches"
-            form == "supositorios" -> "1" to "supositorios"
-            form == "inyecciones" -> "1" to "inyecciones"
+            form == "pulverización" -> "1" to DoseUnit.Standard.PUFF
+            form == "comprimidos" -> "1" to DoseUnit.Standard.TABLET
+            form == "cápsulas" -> "1" to DoseUnit.Standard.CAPSULE
+            form == "sobres" -> "1" to DoseUnit.Standard.SACHET
+            form == "parches" -> "1" to DoseUnit.Standard.PATCH
+            form == "supositorios" -> "1" to DoseUnit.Standard.SUPPOSITORY
+            form == "inyecciones" -> "1" to DoseUnit.Standard.INJECTION
             else -> null
         }
         val intakePair = explicitIntake ?: impliedIntake
@@ -271,7 +275,8 @@ object BoxTextParser {
 
     private fun formatPresentation(match: MatchResult): String {
         val dose = DoseUnitNormalizer.normalizeNumber(match.groupValues[1])
-        val unit = DoseUnitNormalizer.normalizeUnit(match.groupValues[2]) ?: match.groupValues[2]
+        val unit = DoseUnitNormalizer.normalizeUnit(match.groupValues[2])?.code
+            ?: match.groupValues[2]
         return "$dose $unit"
     }
 
@@ -297,18 +302,19 @@ object BoxTextParser {
         else -> line.lowercase()
     }
 
-    private fun mapIntakeUnit(raw: String): String = when {
-        raw.startsWith("comprim", true) -> "comprimidos"
-        raw.startsWith("cápsul", true) || raw.startsWith("capsul", true) -> "cápsulas"
-        raw.startsWith("sobre", true) -> "sobres"
-        raw.startsWith("parche", true) -> "parches"
-        raw.startsWith("puff", true) -> "puffs"
-        raw.startsWith("pulveriz", true) -> "puffs"
-        raw.startsWith("gota", true) -> "gotas"
-        raw.startsWith("inyecc", true) -> "inyecciones"
-        raw.startsWith("vial", true) -> "viales"
-        raw.startsWith("ampolla", true) -> "ampollas"
-        else -> "dosis"
+    private fun mapIntakeUnit(raw: String): DoseUnit = when {
+        raw.startsWith("comprim", true) -> DoseUnit.Standard.TABLET
+        raw.startsWith("cápsul", true) || raw.startsWith("capsul", true) ->
+            DoseUnit.Standard.CAPSULE
+        raw.startsWith("sobre", true) -> DoseUnit.Standard.SACHET
+        raw.startsWith("parche", true) -> DoseUnit.Standard.PATCH
+        raw.startsWith("puff", true) -> DoseUnit.Standard.PUFF
+        raw.startsWith("pulveriz", true) -> DoseUnit.Standard.PUFF
+        raw.startsWith("gota", true) -> DoseUnit.Standard.DROP
+        raw.startsWith("inyecc", true) -> DoseUnit.Standard.INJECTION
+        raw.startsWith("vial", true) -> DoseUnit.Standard.VIAL
+        raw.startsWith("ampolla", true) -> DoseUnit.Standard.AMPULE
+        else -> DoseUnit.Standard.DOSE
     }
 
     private data class StrengthMatch(

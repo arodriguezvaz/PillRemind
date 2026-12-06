@@ -1,5 +1,7 @@
 package com.andres.pillremind.data.pdf
 
+import com.andres.pillremind.domain.model.DoseUnit
+
 /**
  * Textos del informe de adherencia en PDF.
  *
@@ -27,6 +29,8 @@ package com.andres.pillremind.data.pdf
  * @property unknownProfile Nombre usado si el perfil no tiene nombre.
  * @property percentPattern Formato del porcentaje (`%1$d%%`).
  * @property datePattern Patrón de fecha (`dd/MM/yyyy`).
+ * @property unitLabels Etiquetas localizadas de las unidades de dosis,
+ * indexadas por [DoseUnit.code].
  */
 data class AdherencePdfLabels(
     val title: String,
@@ -49,5 +53,12 @@ data class AdherencePdfLabels(
     val pageFormat: String,
     val unknownProfile: String,
     val percentPattern: String,
-    val datePattern: String
-)
+    val datePattern: String,
+    val unitLabels: Map<String, String> = emptyMap()
+) {
+    /**
+     * Etiqueta localizada de una unidad de dosis. Las unidades desconocidas
+     * ([DoseUnit.Other]) se muestran con su texto original.
+     */
+    fun unitLabel(unit: DoseUnit): String = unitLabels[unit.code] ?: unit.code
+}

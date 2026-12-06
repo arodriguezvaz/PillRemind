@@ -1,5 +1,6 @@
 package com.andres.pillremind.ui.screens.importer
 
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.ImportedMedication
 import com.andres.pillremind.domain.model.Medication
 import com.andres.pillremind.domain.model.MedicationImportStatus
@@ -76,7 +77,7 @@ internal object MedicationImportReconciler {
         item: MedicationImportItemUi,
         name: String,
         doseText: String,
-        unit: String,
+        unit: DoseUnit,
         scheduleRules: List<ScheduleRule>,
         times: List<LocalTime>,
         isChronic: Boolean,
@@ -84,7 +85,7 @@ internal object MedicationImportReconciler {
     ): MedicationImportItemUi {
         val normalizedName = name.trim()
         val dose = doseText.trim()
-        val normalizedUnit = unit.trim()
+        val normalizedUnit = unit
         val existingMatch = findExistingMatch(normalizedName, existing)
         val valid = isValidEntry(
             name = normalizedName,
@@ -124,12 +125,12 @@ internal object MedicationImportReconciler {
     fun isValidEntry(
         name: String,
         doseText: String,
-        unit: String,
+        unit: DoseUnit,
         scheduleRules: List<ScheduleRule>,
         times: List<LocalTime>
     ): Boolean = name.isNotBlank() &&
         parseDoseInput(doseText) != null &&
-        unit.isNotBlank() &&
+        unit.code.isNotBlank() &&
         scheduleRules.isNotEmpty() &&
         times.isNotEmpty()
 
@@ -161,7 +162,7 @@ internal object MedicationImportReconciler {
                 profileId = profileId,
                 name = item.name.trim(),
                 dose = dose,
-                unit = item.unit.trim(),
+                unit = item.unit,
                 isChronic = item.isChronic,
                 startDate = startDate,
                 endDate = null,

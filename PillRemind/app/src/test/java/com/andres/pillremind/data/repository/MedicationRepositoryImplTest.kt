@@ -1,6 +1,7 @@
 package com.andres.pillremind.data.repository
 
 import com.andres.pillremind.data.local.dao.IntakeDao
+import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.data.local.dao.MedicationDao
 import com.andres.pillremind.data.local.dao.ScheduleDao
 import com.andres.pillremind.data.local.database.AppDatabase

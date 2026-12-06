@@ -293,7 +293,7 @@ class StatisticsTest {
         takenAt = takenAt,
         medicationName = name,
         dose = dose,
-        unit = "mg",
+        unit = DoseUnit.Standard.MG,
         imageUrl = null,
         isArchived = archived
     )

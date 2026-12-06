@@ -17,7 +17,7 @@ import java.time.LocalDateTime
  * @property takenAt Fecha y hora real en la que se realizó la toma (opcional)
  * @property medicationNameSnapshot Nombre del medicamento en el momento de crear la toma
  * @property doseSnapshot Dosis del medicamento en el momento de crear la toma
- * @property unitSnapshot Unidad de la dosis en el momento de crear la toma
+ * @property unitSnapshot Unidad de la dosis en el momento de crear la toma (estable e independiente del idioma)
  * @property createdAt Fecha de creación del registro
  * @property updatedAt Fecha de última actualización del registro
  */
@@ -29,7 +29,7 @@ data class Intake(
     val takenAt: LocalDateTime? = null,
     val medicationNameSnapshot: String = "",
     val doseSnapshot: Double = 0.0,
-    val unitSnapshot: String = "",
+    val unitSnapshot: DoseUnit,
     val createdAt: LocalDateTime = LocalDateTime.now(),
     val updatedAt: LocalDateTime = LocalDateTime.now()
 )
