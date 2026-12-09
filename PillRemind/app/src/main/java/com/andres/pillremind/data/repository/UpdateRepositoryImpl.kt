@@ -5,6 +5,7 @@ import android.content.pm.ApplicationInfo
 import androidx.core.content.pm.PackageInfoCompat
 import com.andres.pillremind.data.local.update.UpdatePreferences
 import com.andres.pillremind.data.remote.GitHubUpdateDataSource
+import com.andres.pillremind.data.remote.TelemetryPingDataSource
 import com.andres.pillremind.domain.model.InstalledAppInfo
 import com.andres.pillremind.domain.model.UpdateInfo
 import com.andres.pillremind.domain.repository.UpdateRepository
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.Flow
 @Singleton
 class UpdateRepositoryImpl @Inject constructor(
     private val dataSource: GitHubUpdateDataSource,
+    private val telemetryPingDataSource: TelemetryPingDataSource,
     private val preferences: UpdatePreferences,
     @ApplicationContext private val context: Context,
 ) : UpdateRepository {
@@ -37,6 +39,7 @@ class UpdateRepositoryImpl @Inject constructor(
 
     override suspend fun refresh(): Result<UpdateInfo> {
         val checkedAt = System.currentTimeMillis()
+        sendTelemetryPingQuietly()
         return try {
             val info = dataSource.fetchLatest()
             preferences.saveCheck(info, checkedAt)
@@ -72,5 +75,24 @@ class UpdateRepositoryImpl @Inject constructor(
             versionName = packageInfo.versionName.orEmpty(),
             isDebuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0,
         )
+    }
+
+    private suspend fun sendTelemetryPingQuietly() {
+        val installed = installedAppInfo()
+        if (installed.isDebuggable) {
+            return
+        }
+        try {
+            val installId = preferences.getOrCreateInstallId()
+            telemetryPingDataSource.sendPing(
+                installId = installId,
+                versionCode = installed.versionCode,
+                versionName = installed.versionName,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // El ping es opcional y nunca debe interferir con la app.
+        }
     }
 }

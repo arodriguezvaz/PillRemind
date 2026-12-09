@@ -20,3 +20,7 @@ google-services.json
 
 # Mockups locales de UI (no versionados)
 /doc/mockups/
+
+# Secretos locales de servicios
+.env
+stats-service/.env

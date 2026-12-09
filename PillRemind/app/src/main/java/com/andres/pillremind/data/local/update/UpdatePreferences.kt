@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.andres.pillremind.domain.model.UpdateInfo
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
@@ -44,6 +45,7 @@ class UpdatePreferences @Inject constructor(
         val CACHED_INFO = stringPreferencesKey("cached_info")
         val LAST_CHECK_AT = longPreferencesKey("last_check_at")
         val DISMISSED_VERSION_CODE = longPreferencesKey("dismissed_version_code")
+        val INSTALL_ID = stringPreferencesKey("install_id")
     }
 
     /**
@@ -105,6 +107,25 @@ class UpdatePreferences @Inject constructor(
         context.updateDataStore.edit { preferences ->
             preferences.remove(Keys.DISMISSED_VERSION_CODE)
         }
+    }
+
+    /**
+     * Devuelve el identificador aleatorio de instalación o genera uno nuevo
+     * si aún no existe. Solo se guarda en `update_prefs` y nunca se exporta.
+     */
+    suspend fun getOrCreateInstallId(): String {
+        var resolvedId = ""
+        context.updateDataStore.edit { preferences ->
+            val existing = preferences[Keys.INSTALL_ID].orEmpty().trim()
+            if (existing.isNotEmpty()) {
+                resolvedId = existing
+            } else {
+                val created = UUID.randomUUID().toString()
+                preferences[Keys.INSTALL_ID] = created
+                resolvedId = created
+            }
+        }
+        return resolvedId
     }
 
     private fun String.toUpdateInfo(): UpdateInfo? = try {
