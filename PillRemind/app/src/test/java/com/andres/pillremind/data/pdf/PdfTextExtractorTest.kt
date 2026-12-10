@@ -120,6 +120,34 @@ class PdfTextExtractorTest {
         assertEquals(MedicationImportError.TOO_LARGE, exception.error)
     }
 
+    @Test
+    fun `inserta tabulador entre columnas separadas horizontalmente`() {
+        val bytes = documentBytes { document ->
+            val page = PDPage()
+            document.addPage(page)
+            PDPageContentStream(document, page).use { content ->
+                content.beginText()
+                content.setFont(PDType1Font.HELVETICA, 12f)
+                content.newLineAtOffset(50f, 700f)
+                content.showText("ENALAPRIL 5MG")
+                content.endText()
+
+                content.beginText()
+                content.setFont(PDType1Font.HELVETICA, 12f)
+                content.newLineAtOffset(320f, 700f)
+                content.showText("1 COMP CADA 12 HORAS")
+                content.endText()
+            }
+        }
+
+        val text = runBlocking { extractor.extract(ByteArrayInputStream(bytes)) }
+
+        assertTrue(
+            "Las columnas separadas deben conservar un tabulador: $text",
+            text.contains("ENALAPRIL 5MG\t1 COMP CADA 12 HORAS")
+        )
+    }
+
     private fun textPdf(text: String): ByteArray = documentBytes { document ->
         val page = PDPage()
         document.addPage(page)

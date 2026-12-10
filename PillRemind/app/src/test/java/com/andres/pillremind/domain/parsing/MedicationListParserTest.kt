@@ -391,4 +391,142 @@ class MedicationListParserTest {
         assertEquals(DoseUnit.Standard.PULSE, medications[1].unit)
         assertEquals(DoseUnit.Standard.PUFF, medications[2].unit)
     }
+
+    @Test
+    fun `interpreta hoja de sacyl con abreviaturas e ignora dosis maxima`() {
+        val medications = MedicationListParser.parse(
+            """
+            Medicamento	Posología	Instrucciones
+            OMEPRAZOL 20MG CAPSULAS	1 CAPS CADA 24 HORAS	Tomar en ayunas
+            IBUPROFENO 600MG COMPRIMIDOS	1 COMP CADA 8 HORAS	Disp: 01/01/2026
+            PARACETAMOL 1G COMPRIMIDOS	1 CADA 24 HORAS	Precisa/Visado
+            DOSIS MÁXIMA: 4 COMP CADA 7 DÍAS
+            """.trimIndent()
+        )
+
+        assertEquals(3, medications.size)
+        assertEquals("OMEPRAZOL 20MG", medications[0].name)
+        assertEquals(DoseUnit.Standard.CAPSULE, medications[0].unit)
+        assertEquals("IBUPROFENO 600MG", medications[1].name)
+        assertEquals(DoseUnit.Standard.TABLET, medications[1].unit)
+        assertEquals(listOf(LocalTime.of(8, 0), LocalTime.of(16, 0), LocalTime.of(0, 0)), medications[1].times)
+        assertEquals("PARACETAMOL 1G", medications[2].name)
+        assertEquals(DoseUnit.Standard.TABLET, medications[2].unit)
+    }
+
+    @Test
+    fun `interpreta tabla de catsalut y marca seccion prn como sin horario`() {
+        val medications = MedicationListParser.parse(
+            """
+            Tractaments de llarga durada
+            Medicament	Dosi i freqüència	Comentaris
+            METFORMINA 850MG COMPRIMIDOS	1 Unitat cada 12 hores	
+            Tractaments a seguir en cas que ho necessiteu
+            PARACETAMOL 1G COMPRIMIDOS	Segons pauta	Si ho necessiteu, preneu 1 comprimit cada 8 hores
+            """.trimIndent()
+        )
+
+        assertEquals(2, medications.size)
+        assertTrue(medications[0].isChronic)
+        assertEquals(listOf(LocalTime.of(9, 0), LocalTime.of(21, 0)), medications[0].times)
+        assertFalse(medications[1].isChronic)
+        assertTrue(medications[1].times.isEmpty())
+        assertTrue(MedicationImportWarning.AS_NEEDED in medications[1].warnings)
+    }
+
+    @Test
+    fun `interpreta tabla real de asturias y murcia con codigo previo y periodo sin indicadores`() {
+        val medications = MedicationListParser.parse(
+            """
+            Fecha prescrip.	Código	Denominación	Tipo	Cant.	Período	Int.	Indicaciones	Durac.	Fecha Revisión
+            15/01/2023	P33179 ALENDRONICO ACIDO 70MG 4 COMPRIMIDOS PVP: 12,30 €	C	1.00	168	Horas	1 0 0 0	335	15/01/2024
+            01/02/2023	6938994	ZOMIG 2,5MG 3 COMPRIMIDOS	A	1.0	3	días	0 0 0 0	88	22/04/2023
+            """.trimIndent()
+        )
+
+        assertEquals(2, medications.size)
+        assertEquals("ALENDRONICO ACIDO 70MG", medications[0].name)
+        assertTrue(medications[0].isChronic)
+        assertEquals(7, medications[0].everyNDays)
+        assertEquals(listOf(LocalTime.of(9, 0)), medications[0].times)
+        assertEquals(DoseUnit.Standard.TABLET, medications[0].unit)
+
+        assertEquals("ZOMIG 2,5MG", medications[1].name)
+        assertFalse(medications[1].isChronic)
+        assertEquals(3, medications[1].everyNDays)
+        assertEquals(listOf(LocalTime.of(9, 0)), medications[1].times)
+        assertFalse(MedicationImportWarning.AS_NEEDED in medications[1].warnings)
+        assertFalse(MedicationImportWarning.NO_SCHEDULE in medications[1].warnings)
+    }
+
+    @Test
+    fun `interpreta pautas de baleares valencia sanitas y rempe`() {
+        val medications = MedicationListParser.parse(
+            """
+            Qué debo tomar de forma habitual
+            ATORVASTATINA 20MG COMPRIMIDOS
+            1 COMPRIMIDO a las 21:00h Cada día VÍA ORAL
+            METHOTREXATO 10MG
+            1 COMPRIMIDO a las 9:00h Cada 2 semanas
+            SIMVASTATINA 20MG COMPRIMIDOS
+            1 COMPRIMIDO en la cena
+            6558713 PARACETAMOL CINFA EFG - 1 g 20 SOBRES POLVO EFERVESCENTE
+            1 sobre cada 1 días durante 30 Días
+            OMEPRAZOL 20MG CAPSULAS
+            1 sobre en el desayuno durante 40 días desde 21/07/2020 hasta 29/08/2020
+            """.trimIndent()
+        )
+
+        assertEquals(5, medications.size)
+        assertEquals(listOf(LocalTime.of(21, 0)), medications[0].times)
+        assertEquals(14, medications[1].everyNDays)
+        assertEquals(listOf(LocalTime.of(21, 0)), medications[2].times)
+        assertEquals("PARACETAMOL CINFA", medications[3].name)
+        assertEquals(DoseUnit.Standard.SACHET, medications[3].unit)
+        assertEquals(listOf(LocalTime.of(9, 0)), medications[4].times)
+    }
+
+    @Test
+    fun `ignora seccion de medicacion suspendida y limpia cabeceras multipagina`() {
+        val medications = MedicationListParser.parse(
+            """
+            Hoja de Medicación Activa
+            Paciente: PACIENTE DE PRUEBA
+            ENALAPRIL 5MG COMPRIMIDOS
+            1-0-1
+            Página 1 de 2
+            ${'\u000C'}
+            Hoja de Medicación Activa
+            Paciente: PACIENTE DE PRUEBA
+            Deje de tomar estos tratamientos
+            ASPIRINA 100MG COMPRIMIDOS
+            1 COMPRIMIDO AO DÍA
+            Página 2 de 2
+            """.trimIndent()
+        )
+
+        assertEquals(1, medications.size)
+        assertEquals("ENALAPRIL 5MG", medications.single().name)
+    }
+
+    @Test
+    fun `no crea medicamentos fantasma desde lineas de instrucciones de rempe`() {
+        val medications = MedicationListParser.parse(
+            """
+            6558713 PARACETAMOL CINFA EFG - 1 g 20 SOBRES POLVO EFERVESCENTE
+            1 sobre en el desayuno durante 30 días desde 01/01/2026 hasta 31/01/2026
+            INSTRUCCIONES PARA EL PACIENTE
+            Tomar por la mañana con abundante agua
+            ADVERTENCIAS PARA EL FARMACÉUTICO
+            No dispensar sin receta
+            6543210 OMEPRAZOL NORMON 20MG 28 CAPSULAS
+            1 cápsula en ayunas durante 40 días
+            """.trimIndent()
+        )
+
+        assertEquals(2, medications.size)
+        assertEquals("PARACETAMOL CINFA", medications[0].name)
+        assertEquals("OMEPRAZOL NORMON 20MG", medications[1].name)
+        assertFalse(medications.any { it.name.equals("Tomar", ignoreCase = true) })
+    }
 }

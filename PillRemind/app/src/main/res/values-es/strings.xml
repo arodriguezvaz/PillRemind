@@ -428,11 +428,11 @@
     <string name="medication_import_title">Importar medicamentos</string>
     <string name="medication_import_action">Importar desde PDF</string>
     <string name="medication_import_pick_title">Importar desde PDF</string>
-    <string name="medication_import_pick_text">Selecciona la hoja de medicación activa. Los datos se reconocerán automáticamente y después podrás revisarlos antes de guardarlos.</string>
+    <string name="medication_import_pick_text">Selecciona la hoja de medicación activa en PDF. Verificado con hojas del SERGAS y compatible con otras hojas con texto y tablas clínicas; siempre podrás revisar el resultado antes de guardar.</string>
     <string name="medication_import_help_row_title">Qué PDF funciona y dónde conseguirlo</string>
     <string name="medication_import_help_row_description">Formatos y enlaces de ayuda</string>
     <string name="medication_import_help_works_title">Qué PDF funciona</string>
-    <string name="medication_import_help_works_text">PDF con texto, como la hoja de medicación activa del SERGAS.</string>
+    <string name="medication_import_help_works_text">PDFs con texto como la hoja de medicación activa del SERGAS (verificada), así como tablas o recetas compatibles de otros servicios de salud y aseguradoras privadas (REMPe, Sanitas).</string>
     <string name="medication_import_help_works_list">También puede funcionar una lista propia si pones el nombre del medicamento en una línea y la pauta debajo.</string>
     <string name="medication_import_help_where_title">Dónde conseguir la hoja</string>
     <string name="medication_import_help_where_text">Si tienes tarjeta sanitaria del SERGAS, entra en É-Saúde con Chave365, certificado o DNIe y abre «Medicación activa». También está en la app Sergas Móbil, en «Hoja de medicación activa». Guarda el documento o compártelo como PDF.</string>
@@ -468,6 +468,8 @@
     <string name="medication_import_incomplete_edit">Completa el nombre, la dosis, la unidad y al menos una hora.</string>
     <string name="medication_import_warning_interval">No se pudo interpretar el intervalo; se ha usado una toma diaria a las 09:00. Revísalo.</string>
     <string name="medication_import_warning_unit">No se reconoció la unidad; se ha usado «dosis». Revísalo.</string>
+    <string name="medication_import_warning_as_needed">Marcado como «si precisa» sin horario fijo. Añade horas si quieres recordatorios.</string>
+    <string name="medication_import_warning_unequal_doses">Se detectaron dosis distintas según la toma; se ha usado la primera. Revísalo.</string>
     <string name="medication_import_edit">Editar</string>
     <string name="medication_import_view_existing">Ver ficha</string>
     <string name="medication_import_complete">Completar</string>

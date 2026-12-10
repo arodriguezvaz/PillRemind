@@ -428,11 +428,11 @@
     <string name="medication_import_title">Import medications</string>
     <string name="medication_import_action">Import from PDF</string>
     <string name="medication_import_pick_title">Import from PDF</string>
-    <string name="medication_import_pick_text">Automatic PDF import is only designed for documents issued by Galician health institutions (SERGAS) and will not work with PDFs from other health systems. Select the active medication sheet; the data will be recognized automatically and you can review it before saving.</string>
+    <string name="medication_import_pick_text">Select an active medication PDF. Verified with SERGAS sheets and also compatible with other text-based medication sheets and clinical tables; you can always review the result before saving.</string>
     <string name="medication_import_help_row_title">Which PDF works and where to get it</string>
     <string name="medication_import_help_row_description">Formats and help links</string>
     <string name="medication_import_help_works_title">Which PDF works</string>
-    <string name="medication_import_help_works_text">Only PDFs issued by SERGAS (Galicia, Spain), such as the active medication sheet, are supported. PDFs from other institutions or countries are not supported.</string>
+    <string name="medication_import_help_works_text">Text-based PDFs such as the SERGAS active medication sheet (verified), as well as compatible tables or prescriptions from other Spanish health services and private insurers (REMPe, Sanitas).</string>
     <string name="medication_import_help_works_list">A list of your own may also work if you put the medication name on one line and the schedule below it.</string>
     <string name="medication_import_help_where_title">Where to get the sheet</string>
     <string name="medication_import_help_where_text">If you have a SERGAS health card, log in to É-Saúde with Chave365, a certificate or DNIe and open “Active medication”. It is also in the Sergas Móbil app, under “Active medication sheet”. Save the document or share it as a PDF.</string>
@@ -468,6 +468,8 @@
     <string name="medication_import_incomplete_edit">Complete the name, dose, unit and at least one time.</string>
     <string name="medication_import_warning_interval">The interval could not be interpreted; a daily dose at 09:00 has been used. Review it.</string>
     <string name="medication_import_warning_unit">The unit was not recognized; “dose” has been used. Review it.</string>
+    <string name="medication_import_warning_as_needed">Marked as “as needed” with no fixed schedule. Add times if you want reminders.</string>
+    <string name="medication_import_warning_unequal_doses">Different doses per time slot were detected; the first dose was used. Review it.</string>
     <string name="medication_import_edit">Edit</string>
     <string name="medication_import_view_existing">View record</string>
     <string name="medication_import_complete">Complete</string>

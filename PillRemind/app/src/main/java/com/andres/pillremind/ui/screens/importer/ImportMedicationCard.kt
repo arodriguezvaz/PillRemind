@@ -132,6 +132,20 @@ internal fun ImportMedicationCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (item.warnings.contains(MedicationImportWarning.AS_NEEDED)) {
+                Text(
+                    text = stringResource(R.string.medication_import_warning_as_needed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (item.warnings.contains(MedicationImportWarning.UNEQUAL_DOSES)) {
+                Text(
+                    text = stringResource(R.string.medication_import_warning_unequal_doses),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             when (item.status) {
                 MedicationImportStatus.NEW -> {

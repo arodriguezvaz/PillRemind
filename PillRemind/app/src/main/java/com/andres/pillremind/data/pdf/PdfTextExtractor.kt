@@ -4,6 +4,7 @@ import com.andres.pillremind.domain.model.MedicationImportError
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.text.TextPosition
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -40,9 +41,7 @@ class PdfTextExtractor @Inject constructor() {
                         throw PdfImportException(MedicationImportError.TOO_MANY_PAGES)
                     }
 
-                    PDFTextStripper().apply {
-                        sortByPosition = true
-                    }.getText(document)
+                    ColumnAwareTextStripper().getText(document)
                 } finally {
                     document.close()
                 }
@@ -94,6 +93,66 @@ class PdfTextExtractor @Inject constructor() {
                 }
             }
             return count
+        }
+    }
+
+    /**
+     * Extractor que conserva los saltos de página y sustituye por `\t` los huecos
+     * horizontales grandes entre columnas de una tabla.
+     */
+    private class ColumnAwareTextStripper : PDFTextStripper() {
+
+        private var lastEndX: Float = Float.NaN
+        private var lastY: Float = Float.NaN
+        private var lastFontSize: Float = 0f
+        private var lastSpaceWidth: Float = 0f
+        private var pendingWordSeparator: Boolean = false
+
+        init {
+            sortByPosition = true
+            pageEnd = "\n\u000C\n"
+        }
+
+        override fun writeWordSeparator() {
+            pendingWordSeparator = true
+        }
+
+        override fun writeLineSeparator() {
+            pendingWordSeparator = false
+            lastEndX = Float.NaN
+            lastY = Float.NaN
+            super.writeLineSeparator()
+        }
+
+        override fun writeString(text: String, textPositions: MutableList<TextPosition>) {
+            val first = textPositions.firstOrNull()
+            val last = textPositions.lastOrNull()
+            var isColumnGap = false
+            if (first != null && last != null && !lastEndX.isNaN()) {
+                val tolerance = maxOf(lastFontSize, first.fontSizeInPt) * 0.5f
+                val sameLine = kotlin.math.abs(first.yDirAdj - lastY) <= tolerance
+                if (sameLine) {
+                    val gap = first.xDirAdj - lastEndX
+                    val columnThreshold = maxOf(lastSpaceWidth * 2.5f, lastFontSize * 1.4f)
+                    if (gap > columnThreshold) {
+                        isColumnGap = true
+                    }
+                }
+            }
+            if (isColumnGap) {
+                output.write("\t")
+                pendingWordSeparator = false
+            } else if (pendingWordSeparator) {
+                output.write(wordSeparator)
+                pendingWordSeparator = false
+            }
+            super.writeString(text, textPositions)
+            if (last != null) {
+                lastEndX = last.xDirAdj + last.widthDirAdj
+                lastY = last.yDirAdj
+                lastFontSize = last.fontSizeInPt
+                lastSpaceWidth = last.widthOfSpace
+            }
         }
     }
 

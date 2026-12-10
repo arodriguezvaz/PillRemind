@@ -1,48 +1,54 @@
 package com.andres.pillremind.domain.parsing
 
-import com.andres.pillremind.domain.model.DoseUnit
 import com.andres.pillremind.domain.model.ImportedMedication
 import com.andres.pillremind.domain.model.MedicationImportWarning
-import java.time.LocalTime
-import java.util.Locale
-import kotlin.math.round
+import com.andres.pillremind.domain.model.ScheduleRule
 
 /**
  * Interpreta el texto de una hoja de medicación activa.
  *
- * Reconoce primero la plantilla del SERGAS, que agrupa los tratamientos en
- * «longa duración» y «outros tratamentos», y después aplica el mismo patrón de
- * nombre + pauta a otras hojas con una estructura parecida.
+ * Orquesta:
+ * 1. Normalización de páginas, columnas y ruido ([PdfDocumentNormalizer]).
+ * 2. Tablas estructuradas ([TabularMedicationParser]: Asturias, Murcia, CatSalut, Sacyl).
+ * 3. Parser híbrido línea/bloque ([PosologyParser]: SERGAS, Baleares, Valencia, Sanitas, REMPe y listas propias).
  *
- * Es un parser puro: no conoce Android ni PdfBox. El texto se obtiene en la
- * capa de datos y se le pasa como cadena.
+ * Es un parser puro: no conoce Android ni PdfBox.
  */
 object MedicationListParser {
 
     private val longTermHeader = Regex(
-        "(?iu)\\b(TRATAMENTOS?|TRATAMIENTOS?)\\s+DE\\s+" +
-            "(?:LONGA|LARGA)\\s+DURACI[ÓO]N\\b"
+        "(?iu)\\b(?:TRATAMENTOS?|TRATAMIENTOS?)\\s+DE\\s+(?:LONGA|LARGA)\\s+DURACI[ÓO]N\\b|" +
+            "\\bTRACTAMENTS?\\s+DE\\s+LLARGA\\s+DURADA\\b|" +
+            "\\bQU[ÉE]\\s+DEBO\\s+TOMAR\\s+DE\\s+FORMA\\s+HABITUAL\\b|" +
+            "\\b(?:MEDICACI[ÓO]N|TRATAMIENTO)\\s+(?:CR[ÓO]NIC[OA]|HABITUAL)\\b"
     )
 
     private val otherHeader = Regex(
-        "(?iu)\\b(OUTROS|OTROS)\\s+TRATAMENTOS?\\b"
+        "(?iu)\\b(?:OUTROS|OTROS)\\s+TRATAM(?:I)?ENTOS?\\b|" +
+            "\\bTRACTAMENTS?\\s+DE\\s+CURTA\\s+DURADA\\b|" +
+            "\\bQU[ÉE]\\s+DEBO\\s+TOMAR\\s+HASTA\\s+FECHA\\s+FIN\\b|" +
+            "\\b(?:MEDICACI[ÓO]N|TRATAMIENTO)\\s+(?:AGUD[OA]|TEMPORAL)\\b"
     )
 
-    private val posology = Regex(
-        "(?iu)\\b(\\d+\\s*/\\s*\\d+|\\d+(?:[.,]\\d+)?)\\s+" +
-            "([A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{1,}(?:\\s+" +
-            "(?!(?:CADA|AO|AL)\\b)[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{2,})?)\\s+" +
-            "(?:CADA\\s+(\\d+)\\s+H(?:ORAS?)?|(AO|AL)\\s+D[ÍI]A|" +
-            "CADA\\s+(\\d+)\\s+D[ÍI]AS?)"
+    private val prnHeader = Regex(
+        "(?iu)\\bTRACTAMENTS?\\s+A\\s+SEGUIR\\s+EN\\s+CAS\\s+QUE\\s+HO\\s+NECESSITEU\\b|" +
+            "\\bQU[ÉE]\\s+PUEDO\\s+TOMAR\\s+SI\\s+LO\\s+NECESITO\\b|" +
+            "\\b(?:SI\\s+PRECISA|A\\s+DEMANDA|SEG[ÚU]N\\s+NECESIDAD)\\b"
+    )
+
+    private val ignoredHeader = Regex(
+        "(?iu)\\bDEJE\\s+DE\\s+TOMAR\\b|" +
+            "\\b(?:TRATAMIENTOS?|MEDICACI[ÓO]N)\\s+SUSPENDID[OA]S?\\b|" +
+            "\\bMEDICACI[ÓO]N\\s+RETIRADA\\b"
     )
 
     private val posologyHint = Regex(
-        "(?iu)\\b(CADA|AO|AL)\\b.*\\b(HORAS?|D[ÍI]A|D[ÍI]AS?)\\b"
+        "(?iu)\\b(CADA|AO|AL)\\b.*\\b(HORAS?|HORES|D[ÍI]A|D[ÍI]AS?|DIES|SEMANAS?|MES(?:ES)?)\\b"
     )
 
     private val presentation = Regex(
-        "(?iu)\\b\\d+\\s+(FRASCO|DOSIS|COMPRIMIDOS?|C[ÁA]PSULAS?|CAPSULAS?|" +
-            "SOBRES?|AMPOLLAS?|VIALES?|PARCHES?|PULVERIZACIONES?|ML)\\b"
+        "(?iu)\\b\\d+\\s+(FRASCO|DOSIS|COMPRIMIDOS?|COMP\\.?|C[ÁA]PSULAS?|CAPSULAS?|CAPS\\.?|" +
+            "SOBRES?|AMPOLLAS?|VIALES?|PARCHES?|PULVERIZACIONES?|ML|KIT)\\b"
     )
 
     private val form = Regex(
@@ -64,235 +70,148 @@ object MedicationListParser {
             "RETIRE|INFORMACI[ÓO]N|TARXETA|TARJETA|RECEITA|RECETA|SALVO|" +
             "INDICACI[ÓO]N|F[OÓ]LLA|HOJA|TRATAMENTOS?|TRATAMIENTOS?|" +
             "OUTROS|OTROS|DATA|NACEMENTO|NACIMIENTO|NASCIMENTO|DNI|NIE|" +
-            "HISTORIA|ENDEREZO|DIRECCI[ÓO]N|N[ÚU]MERO)\\b"
+            "HISTORIA|ENDEREZO|DIRECCI[ÓO]N|N[ÚU]MERO|ADVERTENCIAS|INSTRUCCIONES|" +
+            "PRECAUCIONES|CONSEJOS|OBSERVACIONES|POSOLOG[ÍI]A|PAUTA|FARMAC[ÉE]UTICO|" +
+            "PRESCRIPTOR|ENVASES?)\\b"
+    )
+
+    private val instructionVerbPrefix = Regex(
+        "(?iu)^(?:tomar|tome|toma|administrar|aplicar|beber|disolver|masticar|" +
+            "inhalar|inyectar|usar|utilizar|evitar|no\\s+tomar|mantener|conservar|" +
+            "preneu|prendre)\\b"
     )
 
     private val dateLike = Regex("\\b\\d{1,2}/\\d{1,2}/\\d{2,4}\\b")
-
     private val idLike = Regex("(?iu)\\b(?:\\d{8}|[XYZ]\\d{7})[A-Z]\\b")
 
     /**
      * Convierte el texto extraído de un PDF en medicamentos editables.
-     *
-     * Los datos de paciente, centro, médico, costes, pies legales y números de
-     * página se descartan. Si no se reconoce ninguna pauta, no se inventa un
-     * medicamento: se omite la línea.
      */
     fun parse(text: String): List<ImportedMedication> {
-        val lines = text
-            .replace('\uFEFF', ' ')
-            .replace('\u00A0', ' ')
-            .replace("\r\n", "\n")
-            .replace('\r', '\n')
-            .lines()
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
+        val lines = PdfDocumentNormalizer.normalize(text)
+        if (lines.isEmpty()) return emptyList()
+
+        val tabular = TabularMedicationParser.parse(
+            lines = lines,
+            sectionClassifier = ::classifySection,
+            nameCleaner = ::shortName,
+            strengthExtractor = { strength.find(it)?.value }
+        )
+        if (tabular.isNotEmpty()) return tabular
 
         val medications = mutableListOf<ImportedMedication>()
         val pending = mutableListOf<String>()
-        var sectionIsChronic: Boolean? = null
+        var section = SectionKind.ACUTE
 
-        lines.forEach { line ->
-            when {
-                longTermHeader.containsMatchIn(line) -> {
-                    sectionIsChronic = true
-                    pending.clear()
+        lines.forEach { rawLine ->
+            val detectedSection = classifySection(rawLine)
+            if (detectedSection != null) {
+                flushPrnPending(pending, section, medications)
+                section = detectedSection
+                pending.clear()
+                return@forEach
+            }
+
+            if (section == SectionKind.IGNORED) return@forEach
+
+            val cleanedLine = PdfDocumentNormalizer.stripInlineNoise(rawLine)
+            if (cleanedLine.isBlank()) return@forEach
+
+            val fallbackName = pending.lastOrNull { strength.containsMatchIn(it) }
+                ?: pending.firstOrNull { looksLikeName(it) }
+
+            val parsedPosology = PosologyParser.parse(cleanedLine, fallbackName)
+            if (parsedPosology != null) {
+                val inlinePrefix = cleanedLine.substring(0, parsedPosology.matchRange.first)
+                    .replace('\t', ' ')
+                    .trim(' ', '-', ':', '|', ',', ';')
+
+                val hasTabularSep = '\t' in cleanedLine || '|' in cleanedLine
+                val validInlinePrefix = inlinePrefix.isNotBlank() &&
+                    !isNoise(inlinePrefix) &&
+                    looksLikeName(inlinePrefix) &&
+                    (!instructionVerbPrefix.containsMatchIn(inlinePrefix) ||
+                        strength.containsMatchIn(inlinePrefix) ||
+                        form.containsMatchIn(inlinePrefix)) &&
+                    (parsedPosology.hasExplicitDose ||
+                        hasTabularSep ||
+                        strength.containsMatchIn(inlinePrefix) ||
+                        form.containsMatchIn(inlinePrefix))
+
+                val nameLine = if (validInlinePrefix) {
+                    inlinePrefix
+                } else {
+                    fallbackName
                 }
 
-                otherHeader.containsMatchIn(line) -> {
-                    sectionIsChronic = false
-                    pending.clear()
-                }
-
-                else -> {
-                    val parsedPosology = parsePosology(line)
-                    if (parsedPosology != null) {
-                        val nameLine = pending.lastOrNull { strength.containsMatchIn(it) }
-                            ?: pending.firstOrNull { looksLikeName(it) }
-
-                        if (nameLine != null) {
-                            buildMedication(
-                                nameLine = nameLine,
-                                posology = parsedPosology,
-                                isChronic = sectionIsChronic == true
-                            )?.let(medications::add)
-                        }
-                        pending.clear()
-                    } else if (!isNoise(line) && looksLikeName(line)) {
-                        pending.add(line)
-                        if (pending.size > MAX_PENDING_LINES) {
-                            pending.removeAt(0)
-                        }
+                if (nameLine != null) {
+                    val effectivePosology = if (inlinePrefix.isNotBlank() && nameLine == inlinePrefix) {
+                        PosologyParser.parse(cleanedLine, nameLine) ?: parsedPosology
+                    } else {
+                        parsedPosology
                     }
+                    buildMedication(
+                        nameLine = nameLine,
+                        posology = effectivePosology,
+                        isChronic = section == SectionKind.CHRONIC,
+                        forcePrn = section == SectionKind.PRN
+                    )?.let(medications::add)
+                }
+                pending.clear()
+            } else if (!isNoise(cleanedLine) && looksLikeName(cleanedLine)) {
+                if (section == SectionKind.PRN && pending.isNotEmpty()) {
+                    flushPrnPending(pending, section, medications)
+                    pending.clear()
+                }
+                pending.add(cleanedLine)
+                if (pending.size > MAX_PENDING_LINES) {
+                    pending.removeAt(0)
                 }
             }
         }
 
+        flushPrnPending(pending, section, medications)
         return medications
     }
 
-    /**
-     * Convierte la parte de dosis y pauta de una línea.
-     *
-     * Devuelve `null` cuando la línea no contiene una pauta reconocible. En ese
-     * caso no se crea un borrador a medias: se descarta la línea y el usuario
-     * puede añadir el medicamento a mano.
-     */
-    private fun parsePosology(line: String): ParsedPosology? {
-        val match = posology.find(line) ?: return null
-
-        val doseText = normalizeDose(match.groupValues[1])
-        val rawUnit = match.groupValues[2]
-        val rawHours = match.groupValues[3]
-        val rawDays = match.groupValues[5]
-        val hours = rawHours.toIntOrNull()
-        val days = rawDays.toIntOrNull()
-
-        val warnings = mutableListOf<MedicationImportWarning>()
-        val unit = unitFor(rawUnit) ?: run {
-            warnings += MedicationImportWarning.UNKNOWN_UNIT
-            DoseUnit.Standard.DOSE
-        }
-
-        val times: List<LocalTime>
-        val everyNDays: Int
-        when {
-            rawDays.isNotEmpty() -> {
-                if (days != null && days in MIN_INTERVAL_DAYS..MAX_INTERVAL_DAYS) {
-                    times = listOf(ImportedMedication.DEFAULT_TIME)
-                    everyNDays = days
-                } else {
-                    warnings += MedicationImportWarning.INTERVAL_NOT_SUPPORTED
-                    times = listOf(ImportedMedication.DEFAULT_TIME)
-                    everyNDays = 1
-                }
-            }
-
-            rawHours.isNotEmpty() -> {
-                when {
-                    hours != null && hours in setOf(6, 8, 12, 24) -> {
-                        times = timesForHours(hours)
-                        everyNDays = 1
-                    }
-
-                    hours != null &&
-                        hours > 24 &&
-                        hours % 24 == 0 &&
-                        (hours / 24) in MIN_INTERVAL_DAYS..MAX_INTERVAL_DAYS -> {
-                        times = listOf(ImportedMedication.DEFAULT_TIME)
-                        everyNDays = hours / 24
-                    }
-
-                    else -> {
-                        warnings += MedicationImportWarning.INTERVAL_NOT_SUPPORTED
-                        times = listOf(ImportedMedication.DEFAULT_TIME)
-                        everyNDays = 1
-                    }
-                }
-            }
-
-            else -> {
-                // «AO DÍA» / «AL DÍA» sin intervalo explícito.
-                times = listOf(ImportedMedication.DEFAULT_TIME)
-                everyNDays = 1
-            }
-        }
-
-        if (doseText.isBlank()) warnings += MedicationImportWarning.NO_DOSE
-        if (times.isEmpty()) warnings += MedicationImportWarning.NO_SCHEDULE
-
-        return ParsedPosology(
-            doseText = doseText,
+    private fun flushPrnPending(
+        pending: List<String>,
+        section: SectionKind,
+        medications: MutableList<ImportedMedication>
+    ) {
+        if (section != SectionKind.PRN || pending.isEmpty()) return
+        val candidate = pending.lastOrNull { strength.containsMatchIn(it) && form.containsMatchIn(it) }
+            ?: return
+        val name = shortName(candidate)
+        if (name.isBlank()) return
+        val warnings = mutableListOf(
+            MedicationImportWarning.AS_NEEDED,
+            MedicationImportWarning.NO_SCHEDULE
+        )
+        val unit = PosologyParser.resolveUnit(null, candidate, warnings)
+        medications += ImportedMedication(
+            name = name,
+            doseText = "1",
             unit = unit,
-            times = times,
-            everyNDays = everyNDays,
+            everyNDays = 1,
+            scheduleRules = listOf(ScheduleRule.EveryNDays(1)),
+            times = emptyList(),
+            isChronic = false,
+            strengthText = strength.find(candidate)?.value,
             warnings = warnings.distinct()
         )
     }
 
-    /**
-     * Convierte una dosis con fracción (`1/2`) o coma decimal en un número.
-     */
-    private fun normalizeDose(raw: String): String {
-        val compact = raw.replace(" ", "")
-        if ('/' in compact) {
-            val parts = compact.split('/')
-            val numerator = parts.getOrNull(0)?.replace(',', '.')?.toDoubleOrNull()
-            val denominator = parts.getOrNull(1)?.replace(',', '.')?.toDoubleOrNull()
-            if (numerator == null || denominator == null || denominator == 0.0) {
-                return ""
-            }
-            val value = numerator / denominator
-            if (!value.isFinite() || value <= 0.0) return ""
-            val rounded = round(value * 100.0) / 100.0
-            return if (rounded % 1.0 == 0.0) {
-                rounded.toLong().toString()
-            } else {
-                String.format(Locale.ROOT, "%.2f", rounded)
-                    .trimEnd('0')
-                    .trimEnd('.')
-            }
-        }
-        return raw.replace(',', '.').trim()
+    private fun classifySection(line: String): SectionKind? = when {
+        ignoredHeader.containsMatchIn(line) -> SectionKind.IGNORED
+        prnHeader.containsMatchIn(line) -> SectionKind.PRN
+        longTermHeader.containsMatchIn(line) -> SectionKind.CHRONIC
+        otherHeader.containsMatchIn(line) -> SectionKind.ACUTE
+        else -> null
     }
 
-    /**
-     * Horas de toma para los intervalos más habituales.
-     */
-    private fun timesForHours(hours: Int): List<LocalTime> = when (hours) {
-        6 -> listOf(
-            LocalTime.of(6, 0),
-            LocalTime.of(12, 0),
-            LocalTime.of(18, 0),
-            LocalTime.of(0, 0)
-        )
-
-        8 -> listOf(
-            LocalTime.of(8, 0),
-            LocalTime.of(16, 0),
-            LocalTime.of(0, 0)
-        )
-
-        12 -> listOf(
-            LocalTime.of(9, 0),
-            LocalTime.of(21, 0)
-        )
-
-        else -> listOf(ImportedMedication.DEFAULT_TIME)
-    }
-
-    /**
-     * Unidad de toma como [DoseUnit] estable; null si no se reconoce.
-     */
-    private fun unitFor(raw: String): DoseUnit? {
-        val value = raw.uppercase(Locale.ROOT)
-        return when {
-            value.startsWith("PULSACION") || value.startsWith("PULSACIÓN") ->
-                DoseUnit.Standard.PULSE
-            value.startsWith("PULVERIZ") || value.startsWith("PUFF") -> DoseUnit.Standard.PUFF
-            value.startsWith("DOSIS") -> DoseUnit.Standard.DOSE
-            value.startsWith("COMPRIMID") -> DoseUnit.Standard.TABLET
-            value.startsWith("CÁPSUL") || value.startsWith("CAPSUL") -> DoseUnit.Standard.CAPSULE
-            value.startsWith("SOBRE") -> DoseUnit.Standard.SACHET
-            value.startsWith("PARCHE") -> DoseUnit.Standard.PATCH
-            value.startsWith("GOTA") -> DoseUnit.Standard.DROP
-            value.startsWith("INYECC") -> DoseUnit.Standard.INJECTION
-            value.startsWith("VIAL") -> DoseUnit.Standard.VIAL
-            value.startsWith("AMPOLLA") -> DoseUnit.Standard.AMPULE
-            value.startsWith("SUPOSITOR") -> DoseUnit.Standard.SUPPOSITORY
-            value.startsWith("APLICACI") -> DoseUnit.Standard.APPLICATION
-            value.startsWith("SPRAY") -> DoseUnit.Standard.SPRAY
-            value.startsWith("UNIDAD") -> DoseUnit.Standard.DOSE
-            value == "ML" -> DoseUnit.Standard.ML
-            else -> null
-        }
-    }
-
-    /**
-     * El nombre comercial, sin presentación ni forma farmacéutica.
-     */
     private fun shortName(line: String): String {
-        val cleaned = line.replace(spaces, " ").trim()
+        val cleaned = line.replace('\t', ' ').replace(spaces, " ").trim()
         val presentationStart = presentation.find(cleaned)?.range?.first
         val formStart = form.find(cleaned)?.range?.first
         val cut = listOfNotNull(presentationStart, formStart).minOrNull()
@@ -300,35 +219,49 @@ object MedicationListParser {
 
         return cleaned.substring(0, cut)
             .trim()
-            .trimEnd(',', '-', '/', ' ')
+            .trimEnd(',', '-', '/', ' ', '|')
             .ifBlank { cleaned }
     }
 
     private fun buildMedication(
         nameLine: String,
         posology: ParsedPosology,
-        isChronic: Boolean
+        isChronic: Boolean,
+        forcePrn: Boolean
     ): ImportedMedication? {
         val name = shortName(nameLine)
         if (name.isBlank()) return null
+
+        val warnings = posology.warnings.toMutableList()
+        val times = if (forcePrn) {
+            warnings += MedicationImportWarning.AS_NEEDED
+            warnings += MedicationImportWarning.NO_SCHEDULE
+            emptyList()
+        } else {
+            posology.times
+        }
 
         return ImportedMedication(
             name = name,
             doseText = posology.doseText,
             unit = posology.unit,
             everyNDays = posology.everyNDays,
-            times = posology.times,
+            scheduleRules = posology.scheduleRules,
+            times = times,
             isChronic = isChronic,
             strengthText = strength.find(nameLine)?.value,
-            warnings = posology.warnings
+            warnings = warnings.distinct()
         )
     }
 
-    /**
-     * Descarta cabeceras, datos identificativos, costes y pies legales.
-     */
     private fun isNoise(line: String): Boolean {
         if (line.length > 180) return true
+        if (instructionVerbPrefix.containsMatchIn(line) &&
+            !strength.containsMatchIn(line) &&
+            !form.containsMatchIn(line)
+        ) {
+            return true
+        }
         if (noise.containsMatchIn(line)) return true
         if (dateLike.containsMatchIn(line)) return true
         if (idLike.containsMatchIn(line)) return true
@@ -340,30 +273,15 @@ object MedicationListParser {
         return line.startsWith("·") || line.startsWith("...")
     }
 
-    /**
-     * Una línea puede ser el nombre de un medicamento si tiene letras y no es
-     * una pauta ni una cabecera. La concentración no es obligatoria: hay
-     * medicamentos que solo se identifican por su marca.
-     */
     private fun looksLikeName(line: String): Boolean {
         if (line.length !in 3..120) return false
         if (!line.any(Char::isLetter)) return false
-        if (posology.find(line) != null) return false
+        if (PosologyParser.parse(line) != null) return false
         if (posologyHint.containsMatchIn(line)) return false
         if (dateLike.containsMatchIn(line)) return false
         if (idLike.containsMatchIn(line)) return false
         return true
     }
 
-    private data class ParsedPosology(
-        val doseText: String,
-        val unit: DoseUnit,
-        val times: List<LocalTime>,
-        val everyNDays: Int,
-        val warnings: List<MedicationImportWarning>
-    )
-
     private const val MAX_PENDING_LINES = 4
-    private const val MIN_INTERVAL_DAYS = 1
-    private const val MAX_INTERVAL_DAYS = 365
 }
