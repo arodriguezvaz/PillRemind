@@ -96,6 +96,7 @@ internal object TabularMedicationParser {
                                 unitToken.startsWith("hora") -> (periodValue / 24).coerceIn(1, 365)
                                 else -> periodValue.coerceIn(1, 365)
                             }
+                            warnings += MedicationImportWarning.ESTIMATED_TIME
                             effectiveTimes = indicatorTimes
                         }
 

@@ -59,7 +59,7 @@ internal object PdfDocumentNormalizer {
                 }
             }
             counts.filterValues { it >= 2 }.keys
-                .filter { line -> !strengthHint.containsMatchIn(line) }
+                .filter { line -> !strengthHint.containsMatchIn(line) && PosologyParser.parse(line) == null }
                 .toSet()
         } else {
             emptySet()

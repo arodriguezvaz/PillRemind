@@ -145,11 +145,18 @@ internal object PosologyParser {
         }.distinct().sorted()
         if (times.isEmpty()) return null
 
-        val doseMatch = leadingDoseUnitRegex.find(line)
+        val doseMatches = leadingDoseUnitRegex.findAll(line).toList()
+        val doseMatch = doseMatches.firstOrNull()
         val doseText = doseMatch?.let { normalizeDose(it.groupValues[1]) }?.ifBlank { "1" } ?: "1"
         val rawUnit = doseMatch?.groupValues?.get(2)
         val warnings = mutableListOf<MedicationImportWarning>()
         val unit = resolveUnit(rawUnit, fallbackNameLine ?: line, warnings)
+        val distinctDoses = doseMatches.mapNotNull { m ->
+            normalizeDose(m.groupValues[1]).takeIf { it.isNotBlank() }
+        }.distinct()
+        if (distinctDoses.size > 1) {
+            warnings += MedicationImportWarning.UNEQUAL_DOSES
+        }
 
         val (rules, intervalWarning) = parseTrailingFrequency(line)
         if (intervalWarning) warnings += MedicationImportWarning.INTERVAL_NOT_SUPPORTED
@@ -189,11 +196,11 @@ internal object PosologyParser {
             rawMonths.isNotEmpty() -> {
                 val months = rawMonths.toIntOrNull()
                 val days = months?.times(30)
+                warnings += MedicationImportWarning.INTERVAL_NOT_SUPPORTED
                 if (days != null && days in MIN_INTERVAL_DAYS..MAX_INTERVAL_DAYS) {
                     times = listOf(ImportedMedication.DEFAULT_TIME)
                     everyNDays = days
                 } else {
-                    warnings += MedicationImportWarning.INTERVAL_NOT_SUPPORTED
                     times = listOf(ImportedMedication.DEFAULT_TIME)
                     everyNDays = 1
                 }
@@ -346,7 +353,7 @@ internal object PosologyParser {
         monthlyFrequencyRegex.find(line)?.let { match ->
             val doseText = match.groupValues[1].takeIf { it.isNotBlank() }?.let(::normalizeDose) ?: "1"
             val rawUnit = match.groupValues[2].takeIf { it.isNotBlank() }
-            val warnings = mutableListOf<MedicationImportWarning>()
+            val warnings = mutableListOf(MedicationImportWarning.INTERVAL_NOT_SUPPORTED)
             val unit = resolveUnit(rawUnit, fallbackNameLine ?: line, warnings)
             return ParsedPosology(
                 doseText = doseText,
@@ -371,7 +378,7 @@ internal object PosologyParser {
         val first = matches.first()
         val doseText = first.groupValues[1].takeIf { it.isNotBlank() }?.let(::normalizeDose) ?: "1"
         val rawUnit = first.groupValues[2].takeIf { it.isNotBlank() }
-        val warnings = mutableListOf<MedicationImportWarning>()
+        val warnings = mutableListOf(MedicationImportWarning.ESTIMATED_TIME)
         val unit = resolveUnit(rawUnit, fallbackNameLine ?: line, warnings)
 
         val (rules, intervalWarning) = parseTrailingFrequency(line)
@@ -472,7 +479,7 @@ internal object PosologyParser {
             else -> 1
         }
         return if (totalDays in MIN_INTERVAL_DAYS..MAX_INTERVAL_DAYS) {
-            listOf(ScheduleRule.EveryNDays(totalDays)) to false
+            listOf(ScheduleRule.EveryNDays(totalDays)) to (months != null)
         } else {
             listOf(ScheduleRule.EveryNDays(1)) to true
         }

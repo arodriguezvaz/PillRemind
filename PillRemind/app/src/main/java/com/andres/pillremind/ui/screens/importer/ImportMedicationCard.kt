@@ -146,6 +146,13 @@ internal fun ImportMedicationCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (item.warnings.contains(MedicationImportWarning.ESTIMATED_TIME)) {
+                Text(
+                    text = stringResource(R.string.medication_import_warning_estimated_time),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             when (item.status) {
                 MedicationImportStatus.NEW -> {

@@ -87,6 +87,23 @@ class PosologyParserTest {
         val fasting = PosologyParser.parse("1 cápsula en ayunas")
         assertEquals(listOf(LocalTime.of(8, 0)), fasting!!.times)
         assertEquals(DoseUnit.Standard.CAPSULE, fasting.unit)
+        assertTrue(MedicationImportWarning.ESTIMATED_TIME in fasting.warnings)
+    }
+
+    @Test
+    fun `avisa en intervalos mensuales y dosis desiguales con horas explicitas`() {
+        val monthly = PosologyParser.parse("1 comprimido cada 1 mes")
+        assertEquals(30, monthly!!.everyNDays)
+        assertTrue(MedicationImportWarning.INTERVAL_NOT_SUPPORTED in monthly.warnings)
+
+        val quarterly = PosologyParser.parse("1 KIT a las 9:00h Cada 3 meses")
+        assertEquals(90, quarterly!!.everyNDays)
+        assertTrue(MedicationImportWarning.INTERVAL_NOT_SUPPORTED in quarterly.warnings)
+
+        val unequalHours = PosologyParser.parse("1 comprimido a las 9:00h, 2 comprimidos a las 21:00h Cada día")
+        assertEquals("1", unequalHours!!.doseText)
+        assertEquals(listOf(LocalTime.of(9, 0), LocalTime.of(21, 0)), unequalHours.times)
+        assertTrue(MedicationImportWarning.UNEQUAL_DOSES in unequalHours.warnings)
     }
 
     @Test

@@ -470,6 +470,7 @@
     <string name="medication_import_warning_unit">No se reconoció la unidad; se ha usado «dosis». Revísalo.</string>
     <string name="medication_import_warning_as_needed">Marcado como «si precisa» sin horario fijo. Añade horas si quieres recordatorios.</string>
     <string name="medication_import_warning_unequal_doses">Se detectaron dosis distintas según la toma; se ha usado la primera. Revísalo.</string>
+    <string name="medication_import_warning_estimated_time">La hora se estimó según el momento del día (desayuno, cena…). Revísala.</string>
     <string name="medication_import_edit">Editar</string>
     <string name="medication_import_view_existing">Ver ficha</string>
     <string name="medication_import_complete">Completar</string>

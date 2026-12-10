@@ -124,6 +124,13 @@ class PdfTextExtractor @Inject constructor() {
             super.writeLineSeparator()
         }
 
+        override fun writePageEnd() {
+            pendingWordSeparator = false
+            lastEndX = Float.NaN
+            lastY = Float.NaN
+            super.writePageEnd()
+        }
+
         override fun writeString(text: String, textPositions: MutableList<TextPosition>) {
             val first = textPositions.firstOrNull()
             val last = textPositions.lastOrNull()

@@ -424,7 +424,7 @@
     <!-- Import medications from PDF -->
     <string name="profile_medications_section">Medications</string>
     <string name="profile_import_medications">Import from PDF</string>
-    <string name="profile_import_medications_description">Add several medications from the active medication sheet issued by SERGAS (the Galician health service, Galicia, Spain)</string>
+    <string name="profile_import_medications_description">Add several medications from an active medication sheet</string>
     <string name="medication_import_title">Import medications</string>
     <string name="medication_import_action">Import from PDF</string>
     <string name="medication_import_pick_title">Import from PDF</string>
@@ -470,6 +470,7 @@
     <string name="medication_import_warning_unit">The unit was not recognized; “dose” has been used. Review it.</string>
     <string name="medication_import_warning_as_needed">Marked as “as needed” with no fixed schedule. Add times if you want reminders.</string>
     <string name="medication_import_warning_unequal_doses">Different doses per time slot were detected; the first dose was used. Review it.</string>
+    <string name="medication_import_warning_estimated_time">Time was estimated from the time of day (breakfast, dinner…). Review it.</string>
     <string name="medication_import_edit">Edit</string>
     <string name="medication_import_view_existing">View record</string>
     <string name="medication_import_complete">Complete</string>

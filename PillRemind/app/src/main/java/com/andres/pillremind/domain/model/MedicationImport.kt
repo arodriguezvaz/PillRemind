@@ -24,7 +24,8 @@ enum class MedicationImportWarning {
     INTERVAL_NOT_SUPPORTED,
     DUPLICATE_IN_PDF,
     AS_NEEDED,
-    UNEQUAL_DOSES
+    UNEQUAL_DOSES,
+    ESTIMATED_TIME
 }
 
 /**

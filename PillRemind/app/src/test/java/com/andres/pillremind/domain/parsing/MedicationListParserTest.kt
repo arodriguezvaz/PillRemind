@@ -529,4 +529,23 @@ class MedicationListParserTest {
         assertEquals("OMEPRAZOL NORMON 20MG", medications[1].name)
         assertFalse(medications.any { it.name.equals("Tomar", ignoreCase = true) })
     }
+
+    @Test
+    fun `conserva pautas identicas repetidas en distintas paginas`() {
+        val medications = MedicationListParser.parse(
+            """
+            Hoja de Medicación Activa
+            ENALAPRIL 5MG COMPRIMIDOS
+            1 COMPRIMIDO CADA 24 HORAS
+            ${'\u000C'}
+            Hoja de Medicación Activa
+            ATORVASTATINA 20MG COMPRIMIDOS
+            1 COMPRIMIDO CADA 24 HORAS
+            """.trimIndent()
+        )
+
+        assertEquals(2, medications.size)
+        assertEquals("ENALAPRIL 5MG", medications[0].name)
+        assertEquals("ATORVASTATINA 20MG", medications[1].name)
+    }
 }
