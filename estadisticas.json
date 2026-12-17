@@ -7,19 +7,19 @@
   "repository": "arodriguezvaz/PillRemind",
   "totals": {
     "apk": 161,
-    "manifest": 171,
+    "manifest": 172,
     "releases": 17
   },
   "latestStable": {
     "tag": "v1.8.2",
-    "manifestDownloads": 18
+    "manifestDownloads": 19
   },
   "releases": [
     {
       "tag": "v1.8.2",
       "publishedAt": "2026-12-09T18:18:38Z",
       "apkDownloads": 12,
-      "manifestDownloads": 18,
+      "manifestDownloads": 19,
       "prerelease": false
     },
     {
