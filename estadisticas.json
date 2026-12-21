@@ -1,25 +1,25 @@
 {
   "schemaVersion": 1,
   "label": "descargas APK",
-  "message": "161",
+  "message": "163",
   "color": "2ea44f",
   "cacheSeconds": 3600,
   "repository": "arodriguezvaz/PillRemind",
   "totals": {
-    "apk": 161,
-    "manifest": 178,
+    "apk": 163,
+    "manifest": 180,
     "releases": 17
   },
   "latestStable": {
     "tag": "v1.8.2",
-    "manifestDownloads": 25
+    "manifestDownloads": 27
   },
   "releases": [
     {
       "tag": "v1.8.2",
       "publishedAt": "2026-12-09T18:18:38Z",
-      "apkDownloads": 12,
-      "manifestDownloads": 25,
+      "apkDownloads": 14,
+      "manifestDownloads": 27,
       "prerelease": false
     },
     {
